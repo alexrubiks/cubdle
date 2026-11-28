@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Pencil, Check } from 'lucide-react';
 import Modal from './Modal';
 import { API_URLS } from '../../utils';
@@ -117,6 +118,16 @@ export default function AccountModal({ onClose, user, onLogin, onLogout, onUpdat
                   <p className="text-red-600 text-xs mt-1">{error}</p>
                 )}
               </div>
+
+              {user.is_admin && (
+                <Link
+                  to="/admin"
+                  onClick={onClose}
+                  className="w-full py-2 text-center bg-cubdle-yellow border-2 border-black rounded-xl font-title font-bold text-sm"
+                >
+                  Admin
+                </Link>
+              )}
 
               <button
                 onClick={onLogout}

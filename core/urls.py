@@ -1,5 +1,5 @@
 from django.urls import path
-from core import views, endless_views
+from core import views, endless_views, admin_api
 
 urlpatterns = [
     path("auth/me/", views.me),
@@ -38,4 +38,9 @@ urlpatterns = [
     path('endless/start/', endless_views.endless_start),
     path('endless/guess/', endless_views.endless_guess),
     path('endless/leaderboard/', endless_views.endless_leaderboard),
+
+    # Page /admin (404 pour tout compte non admin)
+    path('admin/stats/', admin_api.admin_stats),
+    path('admin/users/', admin_api.admin_users),
+    path('admin/users/<int:pk>/', admin_api.admin_user_update),
 ]

@@ -70,6 +70,8 @@ def me(request):
         "wca_id": request.user.wca_id,
         "pseudo": request.user.pseudo,
         "is_supporter": request.user.is_supporter,
+        # seulement pour les admins (les autres ne voient même pas la clé)
+        **({"is_admin": True} if request.user.wca_id in settings.CUBDLE_ADMIN_WCA_IDS else {}),
     })
 
 def wca_login(request):
@@ -116,6 +118,7 @@ def wca_callback(request):
         wca_id=wca_user["wca_id"],
         defaults={
             "pseudo": wca_user["name"],
+            "created_at": timezone.now(),
         }
     )
 

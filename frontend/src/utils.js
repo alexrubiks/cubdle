@@ -34,6 +34,11 @@ export const API_URLS = {
   endlessStart: `${API_BASE}endless/start/`,
   endlessGuess: `${API_BASE}endless/guess/`,
   endlessLeaderboard: `${API_BASE}endless/leaderboard/`,
+
+  // Page /admin (404 pour les non-admins)
+  adminStats: `${API_BASE}admin/stats/`,
+  adminUsers: `${API_BASE}admin/users/`,
+  adminUser: (id) => `${API_BASE}admin/users/${id}/`,
   
   cubeurDetail: (id) => `${API_BASE}cubeurs/${id}/`,
   competitionDetail: (id) => `${API_BASE}competitions/${id}/`,

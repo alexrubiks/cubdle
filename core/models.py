@@ -5,6 +5,8 @@ class User(models.Model):
     pseudo = models.CharField(max_length=30)
     # Badge ❤️ « A soutenu Cubdle » : coché à la main dans l'admin
     is_supporter = models.BooleanField(default=False)
+    # Date de création du compte (vide pour les comptes créés avant l'ajout du champ)
+    created_at = models.DateTimeField(null=True, blank=True)
 
     # Compatibilité avec request.user.is_authenticated (DRF / progress.py)
     is_authenticated = True
