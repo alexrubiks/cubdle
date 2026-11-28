@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import SupporterBadge from './SupporterBadge';
-import { fetchEndlessLeaderboard, isLoggedIn, plural } from '../../utils/endless';
+import { fetchEndlessLeaderboard, isLoggedIn, levelReached, plural } from '../../utils/endless';
 
 /** Classement du mode infini : la meilleure partie de chaque joueur. */
 export default function EndlessBoard({ limit = null, compact = false }) {
@@ -57,7 +57,7 @@ export default function EndlessBoard({ limit = null, compact = false }) {
             </div>
           </div>
           <span className="shrink-0 font-title font-extrabold text-base max-[425px]:text-sm">
-            {row.found_count} <span className="font-body text-xs font-bold text-black/50">{row.found_count > 1 ? 'cubeurs' : 'cubeur'}</span>
+            <span className="font-body text-xs font-bold text-black/50">Niv. </span>{levelReached(row.found_count)}
           </span>
         </div>
       ))}

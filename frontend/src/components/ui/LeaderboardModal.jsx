@@ -454,7 +454,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
         {/* PÉRIODE + SÉLECTEUR (communs à tous les onglets, sauf le mode infini) */}
         {infini ? (
           <p className="mt-4 max-[425px]:mt-3 text-center font-body text-xs text-black/60">
-            Meilleure partie de chaque joueur : le plus de cubeurs trouvés, puis le moins d'erreurs.
+            Meilleure partie de chaque joueur : le niveau le plus haut, puis le moins d'erreurs.
           </p>
         ) : (
         <div className="mt-4 max-[425px]:mt-3 flex flex-col items-center gap-2">

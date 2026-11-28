@@ -34,11 +34,17 @@ export function plural(n, word, pluralWord = `${word}s`) {
   return `${n} ${n > 1 ? pluralWord : word}`;
 }
 
+/** Niveau atteint = cubeurs trouvés + 1 (le niveau sur lequel on s'est arrêté). */
+export function levelReached(foundCount) {
+  return foundCount + 1;
+}
+
 export function buildEndlessShareText(run) {
   return [
-    'Cubdle ∞ Mode infini',
-    `🧩 ${plural(run.found_count, 'cubeur trouvé', 'cubeurs trouvés')}`,
-    `❌ ${plural(run.errors_total, 'erreur')}`,
+    '🎯 Cubdle — Mode infini ♾️',
+    '',
+    `Niveau ${levelReached(run.found_count)} atteint !`,
+    '',
     'https://cubdle.fr/infini',
   ].join('\n');
 }

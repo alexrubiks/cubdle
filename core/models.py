@@ -304,5 +304,10 @@ class EndlessRun(models.Model):
     def level(self):
         return self.found_count + 1
 
+    @property
+    def awaiting_starter(self):
+        """Partie qui attend son starter : la toute 1re proposition, gratuite."""
+        return self.status == self.STATUS_ACTIVE and self.found_count == 0 and self.base_id is None and not self.guesses
+
     def __str__(self):
         return f"{self.user} — {self.found_count} trouvé(s) ({self.status})"

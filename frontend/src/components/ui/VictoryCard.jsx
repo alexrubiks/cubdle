@@ -30,7 +30,7 @@ function Countdown() {
   );
 }
 
-function ShareBlock({ guesses, buildShareText, shareData, archiveDate }) {
+export function ShareBlock({ guesses, buildShareText, shareData, archiveDate }) {
   const [copied, setCopied] = useState(false);
   let text = buildShareText(guesses, shareData);
   // En archive : on précise le jour du défi sous la première ligne

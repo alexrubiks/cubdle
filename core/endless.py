@@ -4,6 +4,7 @@ Mode illimité (nom de code : endless) — logique de jeu.
 Règles :
 - une partie = une suite de cubeurs ; chaque cubeur trouvé fait passer au niveau suivant ;
 - 10 vies au départ, -1 par mauvaise proposition, +1 par cubeur trouvé (max 10) ;
+- la toute 1re proposition (le « starter ») est gratuite ; ratée, elle sert de ligne de départ au niveau 1 ;
 - le cubeur trouvé devient la ligne de départ (« base ») du niveau suivant : gratuite,
   elle ne coûte pas de vie et ne compte pas pour les indices ;
 - indices de lettres : 1re lettre après 3 erreurs sur le cubeur en cours, puis +1 toutes les 3 ;

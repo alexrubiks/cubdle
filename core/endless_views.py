@@ -56,6 +56,7 @@ def serialize_run(run):
         "max_lives": endless.MAX_LIVES,
         "found_count": run.found_count,
         "errors_total": run.errors_total,
+        "awaiting_starter": run.awaiting_starter,
     }
 
     if run.status == EndlessRun.STATUS_ACTIVE:
@@ -190,6 +191,11 @@ def endless_guess(request):
                 run.target = next_target
                 run.targets = run.targets + [next_target.id]
             payload["found"] = _cubeur_card(target)
+        elif run.awaiting_starter:
+            # Starter : 1re proposition de la partie, gratuite. Ratée, elle devient
+            # la ligne de départ du niveau 1 (comme un cubeur trouvé aux niveaux suivants).
+            run.base = guessed
+            payload["starter"] = True
         else:
             run.lives -= 1
             run.errors_total += 1

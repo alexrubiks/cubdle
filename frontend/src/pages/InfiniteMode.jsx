@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Infinity as InfinityIcon, Trophy, RotateCcw, Play, LogIn } from 'lucide-react';
+import { Heart, Infinity as InfinityIcon, Trophy, RotateCcw, Play, LogIn, ArrowLeft } from 'lucide-react';
 import { API_URLS } from '../utils';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import WordleGrid from '../components/ui/WordleGrid';
@@ -8,9 +8,12 @@ import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
 import EndlessBoard from '../components/ui/EndlessBoard';
+import TokenStack, { Coins } from '../components/ui/TokenStack';
+import { useCountdown } from '../utils/useCountdown';
+import { ShareBlock } from '../components/ui/VictoryCard';
 import { cubeurColumns } from '../components/games/cubeurColumns';
 import {
-  isLoggedIn, fetchEndlessState, startEndlessRun, guessEndless, buildEndlessShareText, plural,
+  isLoggedIn, fetchEndlessState, startEndlessRun, guessEndless, buildEndlessShareText, levelReached,
 } from '../utils/endless';
 
 /*
@@ -68,77 +71,6 @@ function Lives({ lives, max, lostAt }) {
     </div>
   );
 }
-
-function useCountdown(target, onDone) {
-  const [now, setNow] = useState(() => Date.now());
-  const fired = useRef(null);
-
-  useEffect(() => {
-    if (!target) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [target]);
-
-  const ms = target ? new Date(target).getTime() - now : null;
-  const reached = ms !== null && ms <= 0;
-
-  // une seule fois par échéance : le parent recharge l'état (nouveau jeton)
-  useEffect(() => {
-    if (reached && fired.current !== target) {
-      fired.current = target;
-      onDone?.();
-    }
-  }, [reached, target, onDone]);
-
-  if (ms === null) return null;
-  const left = Math.max(0, ms);
-  const m = String(Math.floor(left / 60000)).padStart(2, '0');
-  const sec = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
-  return `${m}:${sec}`;
-}
-
-function Tokens({ tokens, max, nextAt, onRefill }) {
-  const left = useCountdown(nextAt, onRefill);
-  return (
-    <div className="flex flex-col items-center gap-1">
-      <div className="flex items-center gap-1.5" aria-label={`${tokens} jetons sur ${max}`}>
-        {Array.from({ length: max }, (_, i) => (
-          <span
-            key={i}
-            className={`h-4 w-4 rounded-full border-[3px] border-black ${i < tokens ? 'bg-cubdle-yellow' : 'bg-white/60'}`}
-          />
-        ))}
-        <span className="ml-1 font-body text-xs font-bold text-black/70">
-          {plural(tokens, 'jeton')} de partie
-        </span>
-      </div>
-      {left && (
-        <span className="font-body text-[0.6875rem] text-black/50">
-          Prochain jeton dans <span className="font-bold tabular-nums">{left}</span>
-        </span>
-      )}
-    </div>
-  );
-}
-
-function CopyButton({ text }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard?.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
-  return (
-    <button
-      onClick={copy}
-      className={`w-full py-2 border-2 border-black rounded-xl font-title font-bold text-sm transition-colors ${copied ? 'bg-cubdle-green' : 'bg-white hover:bg-black/5'}`}
-    >
-      {copied ? '✓ Copié !' : 'Copier'}
-    </button>
-  );
-}
-
 
 // ─── Recherche de cubeur (même fonctionnement que « Devine le cubeur ») ─────
 
@@ -258,17 +190,21 @@ function Lobby({ state, onStart, onResume, starting, error, onRefill, onLeaderbo
   return (
     <div className="flex flex-col gap-4 w-full">
       <div className={`${CARD} flex flex-col items-center gap-4 text-center`}>
+        {/* Jetons en haut à droite */}
+        <div className="-mb-2 flex w-full justify-end">
+          <TokenStack tokens={tokens} max={maxTokens} nextAt={nextAt} onRefill={onRefill} />
+        </div>
+
         <div className="flex flex-col items-center">
           <span className="font-body text-xs uppercase tracking-wide text-black/50">Ton record</span>
           <span className="font-title font-extrabold text-3xl">
-            {best ? best.found_count : '—'}
-            {best && <span className="font-body text-sm font-bold text-black/50"> {best.found_count > 1 ? 'cubeurs' : 'cubeur'}</span>}
+            {best ? `Niveau ${levelReached(best.found_count)}` : '—'}
           </span>
         </div>
 
         {active ? (
           <div className="flex flex-col items-center gap-2">
-            <button onClick={onResume} className={`${BIG_BUTTON} bg-cubdle-red`}>
+            <button onClick={onResume} className={`${BIG_BUTTON} bg-cubdle-green`}>
               <Play size={18} strokeWidth={3} className="fill-black" />
               Reprendre la partie (niveau {run.level})
             </button>
@@ -281,13 +217,12 @@ function Lobby({ state, onStart, onResume, starting, error, onRefill, onLeaderbo
             </button>
           </div>
         ) : (
-          <button onClick={onStart} disabled={starting || tokens === 0} className={`${BIG_BUTTON} bg-cubdle-red`}>
+          <button onClick={onStart} disabled={starting || tokens === 0} className={`${BIG_BUTTON} bg-cubdle-green`}>
             <Play size={18} strokeWidth={3} className="fill-black" />
             Lancer une partie
           </button>
         )}
 
-        <Tokens tokens={tokens} max={maxTokens} nextAt={nextAt} onRefill={onRefill} />
         {error && <p className="font-body text-xs font-bold text-red-600">{error}</p>}
       </div>
 
@@ -308,68 +243,107 @@ function Lobby({ state, onStart, onResume, starting, error, onRefill, onLeaderbo
   );
 }
 
-function GameOver({ run, previousBest, tokens, onRestart, onLobby, starting }) {
+/** Fin de partie, dans le style de la VictoryCard des jeux du jour. */
+function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLeaderboard, onRefill }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, []);
+
   const newRecord = run.found_count > 0 && run.found_count > (previousBest ?? 0);
   const answer = run.answer;
+  const { tokens, max_tokens: maxTokens, next_token_at: nextAt } = state;
+  const left = useCountdown(nextAt, onRefill);
 
   return (
-    <div className={`${CARD} flex flex-col items-center gap-4 text-center endless-pop`}>
-      <span className="font-title font-extrabold text-xl uppercase">Partie terminée</span>
+    <div ref={ref} className="flex w-full flex-col sm:flex-row gap-6 bg-white border-4 border-black rounded-2xl p-6 endless-pop">
+      {/* ── GAUCHE ── */}
+      <div className="flex flex-1 flex-col items-center gap-4">
+        <p className="font-body text-sm text-black/50 text-center">Partie terminée ! Le cubeur à trouver était :</p>
 
-      {answer && (
-        <div className="flex flex-col items-center gap-2">
-          {answer.avatar_url && (
-            <img src={answer.avatar_url} alt="" className="h-20 w-20 rounded-full border-4 border-black object-cover" />
+        <div className="flex flex-row items-center justify-center gap-5">
+          <div className="flex flex-col items-center gap-4">
+            <span className="font-title font-extrabold text-2xl text-black text-center">
+              {answer ? (
+                <a
+                  href={`https://www.worldcubeassociation.org/persons/${answer.wca_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="decoration-2 hover:text-cubdle-background transition-colors"
+                >
+                  {answer.name}
+                </a>
+              ) : '—'}
+            </span>
+            <div className="flex flex-col items-center gap-1">
+              <span className="font-body text-xs text-black/40 uppercase tracking-wide">Niveau atteint</span>
+              <span className="font-title font-extrabold text-4xl text-cubdle-background">{levelReached(run.found_count)}</span>
+              {newRecord && (
+                <span className="mt-1 rounded-lg border-2 border-black bg-cubdle-yellow px-2 py-0.5 font-title text-xs font-extrabold endless-pop">
+                  Nouveau record ! 🎉
+                </span>
+              )}
+            </div>
+          </div>
+          {answer?.avatar_url && (
+            <div className="w-24 h-32 md:w-28 md:h-36 rounded-xl border-4 border-black overflow-hidden bg-black/5 flex-shrink-0">
+              <img src={answer.avatar_url} alt={answer.name} className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+            </div>
           )}
-          <span className="font-body text-sm text-black/70">
-            Le cubeur à trouver était{' '}
-            <a
-              href={`https://www.worldcubeassociation.org/persons/${answer.wca_id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="font-bold text-black underline underline-offset-2"
-            >
-              {answer.name}
-            </a>
-          </span>
         </div>
-      )}
 
-      <div className="flex flex-col items-center">
-        <span className="font-title font-extrabold text-4xl">{run.found_count}</span>
-        <span className="font-body text-sm font-bold text-black/60">
-          {run.found_count > 1 ? 'cubeurs trouvés' : 'cubeur trouvé'} · {plural(run.errors_total, 'erreur')}
-        </span>
-        {newRecord && (
-          <span className="mt-2 rounded-lg border-2 border-black bg-cubdle-yellow px-2 py-0.5 font-title text-sm font-extrabold endless-pop">
-            Nouveau record ! 🎉
+        {run.chain?.length > 0 && (
+          <>
+            <div className="w-full h-[2px] bg-black/10 rounded-full" />
+            <div className="flex flex-col items-center gap-1 text-center">
+              <span className="font-body text-xs text-black/40 uppercase tracking-wide">Ta chaîne</span>
+              <p className="font-body text-xs text-black/70 leading-relaxed">{run.chain.join(' → ')}</p>
+            </div>
+          </>
+        )}
+
+        <div className="w-full h-[2px] bg-black/10 rounded-full" />
+
+        <div className="flex w-full items-stretch gap-2.5">
+          <button
+            onClick={onRestart}
+            disabled={starting || tokens === 0}
+            className="flex flex-1 items-center justify-center gap-3 rounded-xl border-4 border-black bg-cubdle-green py-3 font-title font-extrabold transition-transform hover:scale-105 active:scale-95 disabled:opacity-50 disabled:hover:scale-100"
+          >
+            <span className="inline-flex items-center gap-2">
+              <RotateCcw size={18} strokeWidth={3} />
+              Rejouer
+            </span>
+            <Coins tokens={tokens} max={maxTokens} size="sm" />
+          </button>
+          <button
+            onClick={onLeaderboard}
+            title="Classement du mode infini"
+            className="flex w-12 items-center justify-center rounded-xl border-2 border-black bg-cubdle-yellow transition-transform hover:scale-105 active:scale-95"
+          >
+            <Trophy size={20} />
+          </button>
+          <button
+            onClick={onLobby}
+            title="Retour à l'accueil du mode infini"
+            className="flex w-12 items-center justify-center rounded-xl border-2 border-black bg-white transition-transform hover:scale-105 active:scale-95"
+          >
+            <ArrowLeft size={20} strokeWidth={2.5} />
+          </button>
+        </div>
+        {left && (
+          <span className="-mt-2 font-body text-[0.6875rem] text-black/50">
+            Prochain jeton dans <span className="font-bold tabular-nums">{left}</span>
           </span>
         )}
       </div>
 
-      {run.chain?.length > 0 && (
-        <p className="font-body text-xs text-black/60 leading-relaxed">
-          <span className="font-bold">Ta chaîne : </span>{run.chain.join(' → ')}
-        </p>
-      )}
+      <div className="hidden sm:block w-[2px] bg-black/10 rounded-full" />
 
-      <div className="flex w-full flex-col gap-2">
-        <pre className="font-body text-sm text-black bg-black/5 rounded-xl p-3 whitespace-pre-wrap text-left">
-          {buildEndlessShareText(run)}
-        </pre>
-        <CopyButton text={buildEndlessShareText(run)} />
+      {/* ── DROITE : partage ── */}
+      <div className="flex-1">
+        <ShareBlock guesses={run} buildShareText={buildEndlessShareText} />
       </div>
-
-      <div className="flex w-full gap-2.5">
-        <button onClick={onRestart} disabled={starting || tokens === 0} className={`${BIG_BUTTON} flex-1 bg-cubdle-red`}>
-          <RotateCcw size={18} strokeWidth={3} />
-          Rejouer
-        </button>
-        <button onClick={onLobby} className={`${BIG_BUTTON} flex-1 bg-white`}>
-          Retour
-        </button>
-      </div>
-      {tokens === 0 && <p className="font-body text-xs text-black/60">Plus de jeton : reviens dans un moment !</p>}
     </div>
   );
 }
@@ -446,6 +420,12 @@ export default function InfiniteMode() {
     }
     setError(null);
 
+    if (data.starter) {
+      setRun(data.run);
+      setFlipLevel(data.run.level);
+      return;
+    }
+
     if (!data.correct) {
       setLostAt((n) => n + 1);
       setRun(data.run);
@@ -511,42 +491,45 @@ export default function InfiniteMode() {
       <GameOver
         run={run}
         previousBest={previousBest}
-        tokens={state.tokens}
+        state={state}
         starting={busy}
         onRestart={start}
         onLobby={() => setScreen('lobby')}
+        onLeaderboard={() => setShowLeaderboard(true)}
+        onRefill={loadState}
       />
     );
   } else if (screen === 'play' && run) {
+    const starterPhase = run.awaiting_starter && !levelUp;
+    // Pendant l'enchaînement, le cœur regagné s'affiche déjà
+    const shownLives = levelUp ? Math.min(run.max_lives, run.lives + 1) : run.lives;
     body = (
       <div className="flex w-full flex-col items-center gap-3">
-        {/* Niveau + vies */}
-        <div className="flex w-full max-w-md flex-col items-center gap-2 rounded-2xl border-4 border-black bg-[#FDFBD4] px-4 py-3">
-          <div className="flex w-full items-center justify-between font-title font-extrabold">
-            <span className="text-lg">Niveau {run.level}</span>
-            <span className="font-body text-xs font-bold text-black/60">{plural(run.found_count, 'cubeur trouvé', 'cubeurs trouvés')}</span>
-          </div>
-          <Lives lives={run.lives} max={run.max_lives} lostAt={lostAt} />
-        </div>
-
-        {levelUp ? (
-          <div className="endless-pop rounded-xl border-4 border-black bg-cubdle-green px-4 py-2 text-center font-title font-extrabold">
-            Niveau {run.level} réussi ! C'était {levelUp.found.name} 🎉
-            {run.lives < run.max_lives && <span className="ml-1 font-body text-sm">+1 ❤️</span>}
+        {starterPhase ? (
+          <div className="flex max-w-md flex-col items-center gap-1 text-center endless-pop">
+            <span className="font-title font-extrabold text-xl text-white">Choisis ton starter</span>
+            <span className="font-body text-sm text-white/70">
+              Ton premier essai est gratuit : il te servira de point de départ.
+            </span>
           </div>
         ) : (
-          <>
-            {run.hint && (
-              <span className="font-body text-sm text-white/70">
-                Indice : <span className="font-bold text-cubdle-yellow">{run.hint}...</span>
-              </span>
-            )}
-            {run.base && run.guesses.length === 0 && (
-              <span className="font-body text-xs text-white/70 text-center">
-                Ton dernier cubeur trouvé sert de point de départ : ses cases sont comparées au nouveau cubeur.
-              </span>
-            )}
-          </>
+          /* Niveau + vies : passe au vert quelques instants quand on trouve le cubeur */
+          <div
+            className={`flex w-full max-w-md flex-col items-center gap-2 rounded-2xl border-4 border-black px-4 py-3 transition-colors duration-300 ${
+              levelUp ? 'bg-cubdle-green' : 'bg-[#FDFBD4]'
+            }`}
+          >
+            <span className="font-title font-extrabold text-lg">
+              {levelUp ? `Niveau ${run.level} réussi !` : `Niveau ${run.level}`}
+            </span>
+            <Lives lives={shownLives} max={run.max_lives} lostAt={lostAt} />
+          </div>
+        )}
+
+        {!starterPhase && !levelUp && run.hint && (
+          <span className="font-body text-sm text-white/70">
+            Indice : <span className="font-bold text-cubdle-yellow">{run.hint}...</span>
+          </span>
         )}
 
         <div className="flex w-full justify-center px-2 md:px-5">
@@ -577,7 +560,7 @@ export default function InfiniteMode() {
 
   return (
     <div className="flex flex-col items-center px-5 pt-[clamp(8px,2vh,20px)] pb-8">
-      <div className={`w-full ${screen === 'play' && !needLogin ? 'max-w-sm md:w-3/4 md:max-w-[90.625rem]' : 'max-w-md'} flex flex-col items-center gap-6`}>
+      <div className={`w-full ${(screen === 'play' || screen === 'over') && !needLogin ? (screen === 'over' ? 'max-w-sm sm:max-w-2xl' : 'max-w-sm md:w-3/4 md:max-w-[90.625rem]') : 'max-w-md'} flex flex-col items-center gap-6`}>
         {header}
         {body}
         <ActionButtons

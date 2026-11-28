@@ -132,8 +132,30 @@ class EndlessApiTests(TestCase):
         r = self.guess(self.wrong_id(run))
         self.assertNotIn("answer", r.data["run"])
 
+    def test_starter_is_free_and_becomes_base(self):
+        r = self.start()
+        self.assertTrue(r.data["run"]["awaiting_starter"])
+        starter = self.wrong_id(self.active())
+        r = self.guess(starter)
+        self.assertTrue(r.data["starter"])
+        run = r.data["run"]
+        self.assertFalse(run["awaiting_starter"])
+        self.assertEqual((run["lives"], run["errors_total"], run["level"]), (10, 0, 1))
+        self.assertEqual(run["base"]["id"], starter)
+        self.assertEqual(run["guesses"], [])
+        # la proposition suivante coûte une vie
+        r = self.guess(self.wrong_id(self.active()))
+        self.assertEqual(r.data["run"]["lives"], 9)
+
+    def test_lucky_starter_counts_as_found(self):
+        self.start()
+        r = self.guess(self.active().target_id)
+        self.assertTrue(r.data["correct"])
+        self.assertEqual(r.data["run"]["found_count"], 1)
+
     def test_wrong_guess_costs_a_life_and_hint_after_3_errors(self):
         self.start()
+        self.guess(self.wrong_id(self.active()))  # starter (gratuit)
         for n in range(1, 4):
             r = self.guess(self.wrong_id(self.active()))
             self.assertFalse(r.data["correct"])
