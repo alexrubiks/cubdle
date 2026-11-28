@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { decodeJWT } from './components/auth/jwt';
 import Home from './pages/Home';
@@ -15,10 +15,18 @@ import AboutModal from './components/ui/AboutModal';
 import AccountModal from './components/ui/AccountModal';
 import AuthCallback from './components/auth/AuthCallback';
 import AuthStatus from './components/ui/AuthStatus';
+import StreakBadge from './components/ui/StreakBadge';
 import { API_URLS } from './utils';
 import { loadProgress, saveProgress, resetProgress, flushPendingScores, withDate } from "./utils/localProgress";
 import { getParisToday, useParisToday } from './utils/dates';
+import Admin from './pages/Admin';
+import InfiniteMode from './pages/InfiniteMode';
 import GameRoute from './components/GameRoute';
+import GuessNR from './pages/GuessNR';
+import Archives from './pages/Archives';
+import ArchiveGame from './components/ArchiveGame';
+import NotFound from './pages/NotFound';
+import { isLaunched } from './utils/dates';
 
 
 export default function App() {
@@ -32,6 +40,26 @@ export default function App() {
   };
 
   const today = useParisToday();
+  const location = useLocation();
+
+  // Titre de l'onglet selon la page (l'accueil garde celui d'index.html, utilisé par Google)
+  useEffect(() => {
+    const path = location.pathname;
+    const TITLES = {
+      '/': 'Cubdle — Le jeu quotidien du speedcubing français',
+      '/cubeur': 'Devine le cubeur · Cubdle',
+      '/competition': 'Devine la compétition · Cubdle',
+      '/ranking': 'Devine le classement · Cubdle',
+      '/podium': 'Devine le podium · Cubdle',
+      '/nr': 'Devine le NR · Cubdle',
+      '/location': 'Devine la localisation · Cubdle',
+      '/archives': 'Anciens défis · Cubdle',
+      '/infini': 'Mode infini · Cubdle',
+      '/privacy': 'Politique de confidentialité · Cubdle',
+      '/legal': 'Mentions légales · Cubdle',
+    };
+    document.title = TITLES[path] ?? (path.startsWith('/archives/') ? 'Anciens défis · Cubdle' : 'Cubdle');
+  }, [location.pathname]);
 
   const syncProgress = async (token) => {
     const day = getParisToday();
@@ -125,7 +153,9 @@ export default function App() {
       <SideBlocks position="right" />
 
       <div className="flex-1 relative z-30">
-        <div className="w-full flex justify-end px-4 pt-4 z-50">
+        <div className="w-full flex items-center justify-between px-4 pt-4 z-50">
+          {/* 🔥 Série : en haut à gauche de l'accueil (maj de décembre) */}
+          <div>{location.pathname === '/' && isLaunched(today) && <StreakBadge key={today} />}</div>
           <AuthStatus user={user} onAccount={() => setShowAccount(true)} />
         </div>
         <Routes>
@@ -137,11 +167,21 @@ export default function App() {
           <Route path="/ranking" element={<GameRoute key={today} date={today}><GuessRanking /></GameRoute>} />
           <Route path="/podium" element={<GameRoute key={today} date={today}><GuessPodium /></GameRoute>} />
           <Route path="/location" element={<GameRoute key={today} date={today}><GuessLocation /></GameRoute>} />
+          <Route path="/archives" element={isLaunched(today) ? <Archives /> : <Navigate to="/" replace />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/infini" element={isLaunched(today) ? <InfiniteMode /> : <Navigate to="/" replace />} />
+          <Route path="/archives/:date/:game" element={<ArchiveGame />} />
+          <Route
+            path="/nr"
+            element={isLaunched(today) ? <GameRoute key={today} date={today}><GuessNR /></GameRoute> : <Navigate to="/" replace />}
+          />
 
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/legal" element={<Legal />} />
 
           <Route path="/auth/callback" element={<AuthCallback />} />
+
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </div>
 

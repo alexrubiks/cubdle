@@ -5,27 +5,13 @@ import math
 import random
 import requests
 from bs4 import BeautifulSoup
-from core.models import DailyChallenge, Cubeur, Competition, CubeurRanking, Event, ChampionshipResult
+from core.cubeur_weight import cubeur_weight
+from core.models import DailyChallenge, Cubeur, Competition, CubeurRanking, Event, ChampionshipResult, NationalRecord
 
-EVENT_GROUPS = {
-    "blind": ["333bf", "444bf", "555bf", "333mbf"],
-    "big": ["555", "666", "777"],
-    "333": ["333"],
-    "222": ["222"],
-    "444": ["444"],
-    "oh": ["333oh"],
-    "fm": ["333fm"],
-    "clock": ["clock"],
-    "minx": ["minx"],
-    "pyram": ["pyram"],
-    "skewb": ["skewb"],
-    "sq1": ["sq1"],
-}
 CUTOFF = paris_today() - timedelta(days=50)
 SINGLE_ONLY_EVENTS = {"333bf", "444bf", "555bf", "333mbf"}
 LOCATION_PROXIMITY_KM = 5
 LOCATION_CITY_CUTOFF_DAYS = 50
-CUBEUR_WEIGHT_EXPONENT = 2.0  # ajuste ce curseur pour contrôler l'écart top vs reste
 
 def _get_ranking_result_type(event_slug):
     return "single" if event_slug in SINGLE_ONLY_EVENTS else "average"
@@ -61,10 +47,40 @@ class Command(BaseCommand):
             targets = [start + timedelta(days=i) for i in range(options["days_ahead"] + 1)]
 
         for target_date in targets:
-            if DailyChallenge.objects.filter(date=target_date).exists():
+            existing = DailyChallenge.objects.filter(date=target_date).first()
+            if existing:
                 self.stdout.write(f"Défi du {target_date} déjà généré.")
+                self._complete(existing)
                 continue
             self._generate(target_date)
+
+    def _complete(self, challenge):
+        """Complète un défi déjà généré avec les champs ajoutés depuis (maj de décembre)."""
+        if challenge.ranking_answer_rank is None and challenge.ranking_cubeur_id:
+            self._freeze_ranking_answer(challenge)
+            challenge.save(update_fields=["ranking_answer_rank", "ranking_answer_score", "ranking_answer_tie_count"])
+            self.stdout.write(f"  Réponse du classement figée : rang {challenge.ranking_answer_rank}")
+
+        if challenge.nr_record_id is None:
+            challenge.nr_record = self._pick_nr(challenge.date)
+            if challenge.nr_record:
+                challenge.save(update_fields=["nr_record"])
+                self.stdout.write(f"  NR ajouté : {challenge.nr_record}")
+
+    def _freeze_ranking_answer(self, challenge):
+        ranking = CubeurRanking.objects.filter(
+            cubeur_id=challenge.ranking_cubeur_id,
+            event_id=challenge.ranking_event_id,
+            result_type=challenge.ranking_result_type,
+        ).first()
+        if ranking:
+            challenge.ranking_answer_rank = ranking.national_rank
+            challenge.ranking_answer_score = ranking.score
+            challenge.ranking_answer_tie_count = CubeurRanking.objects.filter(
+                event_id=challenge.ranking_event_id,
+                result_type=challenge.ranking_result_type,
+                national_rank=ranking.national_rank,
+            ).count()
 
     def _generate(self, target_date):
         cubeur = self._pick_cubeur()
@@ -75,7 +91,7 @@ class Command(BaseCommand):
         podium_competition, podium_event = self._pick_podium()
         location_competition = self._pick_location_competition(competition)
 
-        DailyChallenge.objects.create(
+        challenge = DailyChallenge(
             date=target_date,
             cubeur=cubeur,
             competition=competition,
@@ -85,7 +101,10 @@ class Command(BaseCommand):
             podium_competition=podium_competition,
             podium_event=podium_event,
             location_competition=location_competition,
+            nr_record=self._pick_nr(target_date),
         )
+        self._freeze_ranking_answer(challenge)
+        challenge.save()
 
         self.stdout.write(self.style.SUCCESS(f"Défi du {target_date} généré !"))
         self.stdout.write(f"  Cubeur     : {cubeur.first_name} {cubeur.last_name}")
@@ -93,6 +112,33 @@ class Command(BaseCommand):
         self.stdout.write(f"  Classement : {ranking_cubeur.first_name} {ranking_cubeur.last_name} / {ranking_event.name} ({ranking_result_type})")
         self.stdout.write(f"  Podium     : {podium_competition.name} / {podium_event.name}")
         self.stdout.write(f"  Location   : {location_competition.name}")
+        if challenge.nr_record:
+            self.stdout.write(f"  NR         : {challenge.nr_record}")
+
+    # Devine le NR : poids dégressif avec l'ancienneté (comme les compétitions),
+    # avec un plancher pour que les vieux NR sortent encore de temps en temps.
+    NR_WEIGHT_MAX_DAYS = 3650
+    NR_WEIGHT_FLOOR = 365
+    NR_RECENT_DAYS = 50
+
+    def _nr_weight(self, record, ref_date):
+        age_days = (ref_date - record.date).days
+        return max(self.NR_WEIGHT_FLOOR, self.NR_WEIGHT_MAX_DAYS - age_days)
+
+    def _pick_nr(self, target_date):
+        records = list(NationalRecord.objects.all())
+        if not records:
+            return None
+
+        recent = set(
+            DailyChallenge.objects.filter(
+                date__gte=target_date - timedelta(days=self.NR_RECENT_DAYS),
+                nr_record__isnull=False,
+            ).values_list("nr_record_id", flat=True)
+        )
+        candidates = [r for r in records if r.id not in recent] or records
+        weights = [self._nr_weight(r, target_date) for r in candidates]
+        return random.choices(candidates, weights=weights, k=1)[0]
 
     def _get_avatar_url(self, cubeur):
 
@@ -252,23 +298,7 @@ class Command(BaseCommand):
         return comp, Event.objects.get(id=event_id)
 
     def _cubeur_weight(self, cubeur):
-        rankings = CubeurRanking.objects.filter(cubeur=cubeur, national_rank__isnull=False)
-        rankings_by_event = {r.event.slug: r.national_rank for r in rankings}
-
-        group_scores = []
-        for group, events in EVENT_GROUPS.items():
-            group_ranks = [rankings_by_event[e] for e in events if e in rankings_by_event]
-            if group_ranks:
-                best_rank = min(group_ranks)
-                group_scores.append(100 * (0.965 ** (best_rank - 1)))
-
-        if not group_scores:
-            return 1
-
-        group_scores.sort(reverse=True)
-        score = sum(s * (0.5 ** i) for i, s in enumerate(group_scores))
-
-        return max(score, 1) ** CUBEUR_WEIGHT_EXPONENT
+        return cubeur_weight(cubeur)
 
     def _competition_weight(self, competition):
         age_days = (paris_today() - competition.date_from).days

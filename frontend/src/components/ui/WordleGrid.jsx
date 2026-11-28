@@ -1,6 +1,13 @@
 import { useState } from "react";
 
-export default function WordleGrid({ columns, guesses }) {
+/**
+ * Options (mode infini) :
+ * - rowKey(guess, i) : clé stable d'une ligne (pour rejouer une animation à son changement)
+ * - cellProps(guess, colIndex, i) : { className, style } ajoutés autour de chaque case
+ * - une ligne { fullRow: true, content, className, style } occupe toute la largeur
+ * - topSpacer : espace (px) au-dessus de l'en-tête, qui reste ainsi collé aux lignes
+ */
+export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpacer = 0 }) {
   const [openedCell, setOpenedCell] = useState(null);
   const gridTemplate = columns.map(col => col.width).join(' ');
 
@@ -11,6 +18,8 @@ export default function WordleGrid({ columns, guesses }) {
           className="grid gap-x-1 gap-y-1"
           style={{ gridTemplateColumns: gridTemplate }}
         >
+
+          {topSpacer > 0 && <div style={{ gridColumn: '1 / -1', height: topSpacer }} />}
 
           {/* ── HEADER ── */}
           {columns.map(col => (
@@ -23,21 +32,34 @@ export default function WordleGrid({ columns, guesses }) {
           ))}
 
           {/* ── ROWS ── */}
-          {guesses.map((guess, i) => (
-            columns.map(col => (
-              <div
-                key={`${i}-${col.key}`}
-                className="flex items-center justify-center"
-              >
-                {col.renderCell(
-                  guess,
-                  `${i}-${col.key}`,
-                  openedCell,
-                  setOpenedCell
-                )}
-              </div>
-            ))
-          ))}
+          {guesses.map((guess, i) => {
+            const row = rowKey ? rowKey(guess, i) : i;
+            // Ligne pleine largeur (mode infini : espace, séparateur de niveau)
+            if (guess.fullRow) {
+              return (
+                <div key={row} style={{ gridColumn: '1 / -1', ...guess.style }} className={guess.className}>
+                  {guess.content}
+                </div>
+              );
+            }
+            return columns.map((col, c) => {
+              const extra = cellProps?.(guess, c, i) ?? {};
+              return (
+                <div
+                  key={`${row}-${col.key}`}
+                  className={`flex items-center justify-center ${extra.className ?? ""}`}
+                  style={extra.style}
+                >
+                  {col.renderCell(
+                    guess,
+                    `${row}-${col.key}`,
+                    openedCell,
+                    setOpenedCell
+                  )}
+                </div>
+              );
+            });
+          })}
 
         </div>
       </div>

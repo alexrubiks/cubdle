@@ -3,6 +3,10 @@ from django.db import models
 class User(models.Model):
     wca_id = models.CharField(max_length=10, unique=True)
     pseudo = models.CharField(max_length=30)
+    # Badge ❤️ « A soutenu Cubdle » : coché à la main dans l'admin
+    is_supporter = models.BooleanField(default=False)
+    # Date de création du compte (vide pour les comptes créés avant l'ajout du champ)
+    created_at = models.DateTimeField(null=True, blank=True)
 
     # Compatibilité avec request.user.is_authenticated (DRF / progress.py)
     is_authenticated = True
@@ -147,6 +151,16 @@ class DailyChallenge(models.Model):
     ranking_cubeur = models.ForeignKey(Cubeur, on_delete=models.SET_NULL, null=True, related_name='daily_ranking')
     ranking_event = models.ForeignKey(Event, on_delete=models.SET_NULL, null=True)
     ranking_result_type = models.CharField(max_length=10, default="average")
+    # Réponse figée à la génération (le classement national évolue à chaque import)
+    ranking_answer_rank = models.IntegerField(null=True, blank=True)
+    ranking_answer_score = models.IntegerField(null=True, blank=True)
+    # Nb de personnes ex æquo à ce rang (le groupe occupe les places rang..rang+n-1)
+    ranking_answer_tie_count = models.IntegerField(null=True, blank=True)
+
+    # Devine le NR (maj de décembre)
+    nr_record = models.ForeignKey(
+        "NationalRecord", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     
     # Jeu 4 - Devine le podium
     podium_competition = models.ForeignKey(Competition, on_delete=models.SET_NULL, null=True, related_name='daily_podium')
@@ -172,19 +186,135 @@ class DailyProgress(models.Model):
     ranking_guesses = models.JSONField(default=list)
     podium_guesses = models.JSONField(default=list)
     location_guess = models.JSONField(default=dict)
+    nr_guesses = models.JSONField(default=list)
 
     cubeur_latest_hint = models.JSONField(default=None, null=True)
     compet_latest_hint = models.JSONField(default=None, null=True)
     podium_latest_hint = models.JSONField(default=dict)
+    nr_latest_hint = models.JSONField(default=None, null=True)
 
     cubeur_done = models.BooleanField(default=False)
     compet_done = models.BooleanField(default=False)
     ranking_done = models.BooleanField(default=False)
     podium_done = models.BooleanField(default=False)
     location_done = models.BooleanField(default=False)
+    nr_done = models.BooleanField(default=False)
+
+    # « Passer à l'indice » : {jeu: [{at, n, to}, ...]} (erreurs ajoutées volontairement)
+    skips = models.JSONField(default=dict, blank=True)
 
     class Meta:
         unique_together = ('user', 'date')
         indexes = [
             models.Index(fields=['user', 'date']),
         ]
+
+class NationalRecord(models.Model):
+    """
+    Record de France (NR, ou ER/WR établi par un·e Français·e), actuel ou historique.
+    Importé depuis l'export officiel WCA (commande import_nr_history), jamais modifié
+    ni supprimé par l'import : les corrections manuelles faites dans l'admin sont conservées.
+    """
+    RECORD_TYPES = [("single", "Single"), ("average", "Average")]
+
+    wca_id = models.CharField(max_length=10, db_index=True)
+    name = models.CharField(max_length=100)
+    # Épreuve en texte (et non FK vers Event) pour inclure les épreuves disparues
+    event_id = models.CharField(max_length=10)
+    event_name = models.CharField(max_length=60)
+    record_type = models.CharField(max_length=10, choices=RECORD_TYPES)
+    # Valeur brute WCA (centisecondes, nb de coups ×100 pour la moyenne FMC, encodage MBLD…)
+    value = models.IntegerField()
+    # Marquage d'origine dans l'export : NR, ER ou WR
+    record_tag = models.CharField(max_length=3, default="NR")
+    competition_id = models.CharField(max_length=64)
+    competition_name = models.CharField(max_length=200)
+    date = models.DateField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["wca_id", "event_id", "record_type", "value", "competition_id"],
+                name="unique_national_record",
+            )
+        ]
+        indexes = [models.Index(fields=["event_id", "record_type"])]
+        ordering = ["event_id", "record_type", "date"]
+
+    def __str__(self):
+        return f"{self.event_id} {self.record_type} {self.value} — {self.name} ({self.date})"
+
+    @property
+    def is_current(self):
+        """NR encore en vigueur (meilleure valeur de l'épreuve, ex æquo compris)."""
+        best = (
+            NationalRecord.objects
+            .filter(event_id=self.event_id, record_type=self.record_type)
+            .aggregate(models.Min("value"))["value__min"]
+        )
+        return self.value == best
+
+
+################################################################################
+#####  MODE ILLIMITÉ (nom de code : endless)  ##################################
+################################################################################
+
+class EndlessPlayer(models.Model):
+    """Jetons de partie du mode illimité (recalculés à la volée, cf. core/endless.py)."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="endless")
+    tokens = models.PositiveSmallIntegerField(default=3)
+    # Point de départ de la recharge en cours (ignoré quand les jetons sont au max)
+    tokens_refreshed_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.user} : {self.tokens} jeton(s)"
+
+
+class EndlessRun(models.Model):
+    """
+    Une partie du mode illimité : une suite de cubeurs à deviner.
+    Le cubeur trouvé devient la « ligne de départ » (base) du niveau suivant.
+    """
+    STATUS_ACTIVE = "active"
+    STATUS_LOST = "lost"
+    STATUS_ABANDONED = "abandoned"
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, "En cours"),
+        (STATUS_LOST, "Perdue"),
+        (STATUS_ABANDONED, "Abandonnée"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="endless_runs")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
+
+    lives = models.PositiveSmallIntegerField()
+    found_count = models.PositiveIntegerField(default=0)   # = score de la partie
+    errors_total = models.PositiveIntegerField(default=0)  # départage du classement
+
+    # Cubeur à deviner : tiré seulement après le starter (vide tant qu'il n'est pas donné)
+    target = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    starter = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    base = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    guesses = models.JSONField(default=list)   # ids des mauvaises propositions du niveau en cours
+    targets = models.JSONField(default=list)   # ids de tous les cubeurs tirés, dans l'ordre (dernier = en cours)
+    # Niveaux terminés : [{level, target: {id, name}, attempts, rows: [{id, name, kind, comparison}]}]
+    # (cases déjà calculées pour réafficher la partie sans tout recalculer)
+    history = models.JSONField(default=list)
+
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "status"])]
+
+    @property
+    def level(self):
+        return self.found_count + 1
+
+    @property
+    def awaiting_starter(self):
+        """Partie qui attend son starter : la toute 1re proposition, gratuite."""
+        return self.status == self.STATUS_ACTIVE and self.target_id is None
+
+    def __str__(self):
+        return f"{self.user} — {self.found_count} trouvé(s) ({self.status})"

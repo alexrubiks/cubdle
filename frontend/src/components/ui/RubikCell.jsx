@@ -28,11 +28,11 @@ export function RubikCell({ color = 'tile-none', direction = null, width = null,
       style={{ width: width ?? '48px' }}
     >
       <div className={`w-full h-full rounded-lg ${COLOR_MAP[color] ?? 'bg-[#d4d4d4]'} flex flex-col items-center justify-center font-title font-bold text-xs leading-none tabular-nums`}>
-        <div className="h-[10px] flex items-center justify-center">
+        <div className="h-[0.625rem] flex items-center justify-center">
           {direction === 'up' ? <ChevronUp /> : null}
         </div>
         {children}
-        <div className="h-[10px] flex items-center justify-center">
+        <div className="h-[0.625rem] flex items-center justify-center">
           {direction === 'down' ? <ChevronDown /> : null}
         </div>
       </div>
@@ -58,7 +58,7 @@ export function PeriodCell({ color = 'tile-none', direction = null, width = null
           COLOR_MAP[color] ?? 'bg-[#d4d4d4]'
         } flex flex-col items-center justify-center font-title font-bold leading-none tabular-nums`}
       >
-        <div className="h-[10px] flex items-center justify-center text-[9px] font-bold text-black">
+        <div className="h-[0.625rem] flex items-center justify-center text-[0.5625rem] font-bold text-black">
           {directionText}
         </div>
 
@@ -66,7 +66,7 @@ export function PeriodCell({ color = 'tile-none', direction = null, width = null
           {children}
         </div>
 
-        <div className="h-[10px]" />
+        <div className="h-[0.625rem]" />
       </div>
     </div>
   );
@@ -94,9 +94,10 @@ export function ListCell({ color = 'tile-none', direction = null, width = null, 
 
     const rect = e.currentTarget.getBoundingClientRect();
 
+    // La bulle est en position: fixed -> coordonnées de l'écran, sans le défilement
     setPosition({
-      top: rect.top + window.scrollY,
-      left: rect.left + window.scrollX - 8,
+      top: rect.top,
+      left: rect.left - 8,
     });
 
     onOpen();
@@ -110,8 +111,15 @@ export function ListCell({ color = 'tile-none', direction = null, width = null, 
     }
 
     document.addEventListener("click", close);
+    // La bulle ne suit pas la grille : on la ferme dès que la page ou la grille défile
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
 
-    return () => document.removeEventListener("click", close);
+    return () => {
+      document.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
   }, [open, onClose]);
 
   return (
@@ -130,13 +138,13 @@ export function ListCell({ color = 'tile-none', direction = null, width = null, 
             flex flex-col items-center justify-center
             font-title font-bold text-xs leading-none tabular-nums
           `}>
-            <div className="h-[10px] flex items-center justify-center">
+            <div className="h-[0.625rem] flex items-center justify-center">
               {direction === 'up' ? <ChevronUp /> : null}
             </div>
 
             {children}
 
-            <div className="h-[10px] flex items-center justify-center">
+            <div className="h-[0.625rem] flex items-center justify-center">
               {direction === 'down' ? <ChevronDown /> : null}
             </div>
           </div>

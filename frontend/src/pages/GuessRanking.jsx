@@ -9,6 +9,8 @@ import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
 import { addGuess, saveDone, getGuesses, getDone, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
+import { isLaunched } from '../utils/dates';
+import GuessRankingSingle from './GuessRankingSingle';
 
 function buildShareTextRanking(guesses, challenge) {
   return [
@@ -148,7 +150,9 @@ function RankingTable({ challenge, guesses, solution }) {
   );
 }
 
-function GuessRanking() {
+// Ancienne règle (plusieurs essais), active jusqu'au 30 novembre 2026.
+// À supprimer une fois la maj de décembre lancée.
+function GuessRankingLegacy() {
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
 
@@ -309,7 +313,7 @@ function GuessRanking() {
 
   return (
     <div className="flex flex-col items-center px-5 pt-[clamp(8px,2vh,20px)] pb-8">
-      <div className="w-full max-w-sm md:w-3/4 md:max-w-[1450px] flex flex-col gap-4">
+      <div className="w-full max-w-sm md:w-3/4 md:max-w-[90.625rem] flex flex-col gap-4">
 
         <div className="flex flex-col items-center">
 
@@ -326,7 +330,7 @@ function GuessRanking() {
             </div>
 
             <Link to="/" className="mx-auto flex items-center justify-center py-2 transition-transform hover:scale-105 active:scale-95">
-              <CubdleLogo className="text-[4em] md:text-[6em]" />
+              <CubdleLogo className="text-[4em] max-[360px]:text-[3.3em] md:text-[6em]" />
             </Link>
 
             <div className="absolute right-1 md:right-4">
@@ -340,7 +344,7 @@ function GuessRanking() {
             </div>
           </div>
 
-          <span className="font-body text-2xl text-white/60 mt-12">
+          <span className="font-body text-2xl max-[360px]:text-xl text-white/80 mt-12">
             Devine le classement
           </span>
 
@@ -434,7 +438,7 @@ function GuessRanking() {
         )}
 
         {showHowToPlay && (
-          <HowToPlayModal gameKey="ranking" onClose={() => setShowHowToPlay(false)} />
+          <HowToPlayModal gameKey="ranking_legacy" onClose={() => setShowHowToPlay(false)} />
         )}
 
       </div>
@@ -443,4 +447,8 @@ function GuessRanking() {
 }
 
 
-export default GuessRanking;
+// Le composant est remonté à minuit (GameRoute keyé par date) : la bascule
+// vers la nouvelle règle se fait donc toute seule le 1er décembre à 0h.
+export default function GuessRanking() {
+  return isLaunched() ? <GuessRankingSingle /> : <GuessRankingLegacy />;
+}

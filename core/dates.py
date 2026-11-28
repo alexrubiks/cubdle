@@ -7,12 +7,28 @@ Le serveur (Railway) tourne en UTC, alors que le jeu vit à l'heure de Paris
 """
 from datetime import date as date_cls, timedelta
 
+from decouple import config
 from django.utils import timezone
+
+
+# Date de lancement de la "maj de décembre" (nouveau Classement, Devine le NR…).
+# Surchargeable via CUBDLE_LAUNCH_DATE (variable d'env ou .env) pour tester en avance.
+LAUNCH_DATE = date_cls.fromisoformat(config("CUBDLE_LAUNCH_DATE", default="2026-12-01"))
+
+
+def is_launched(ref=None):
+    """True si la maj de décembre est active pour cette date (défaut : aujourd'hui)."""
+    return (ref or today()) >= LAUNCH_DATE
 
 
 # Un défi devient rejouable en "archive" ARCHIVE_DELAY_DAYS jours après sa date.
 # Ex : le 23, on a accès aux défis jusqu'au 13 inclus.
 ARCHIVE_DELAY_DAYS = 10
+
+# Lancement officiel de Cubdle : rien d'antérieur n'est accessible
+# (ni en archive, ni dans les classements). Les données plus anciennes
+# en base sont des données de test.
+ARCHIVE_START = date_cls(2026, 8, 1)
 
 
 def today():
@@ -38,7 +54,7 @@ def last_archive_date(ref=None):
 def is_playable(day, ref=None):
     """Un défi est jouable s'il est celui du jour, ou s'il est assez ancien."""
     ref = ref or today()
-    return day == ref or day <= last_archive_date(ref)
+    return day == ref or ARCHIVE_START <= day <= last_archive_date(ref)
 
 
 class ChallengeDateError(Exception):

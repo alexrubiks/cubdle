@@ -1,5 +1,5 @@
 from django.urls import path
-from core import views
+from core import views, endless_views, admin_api
 
 urlpatterns = [
     path("auth/me/", views.me),
@@ -14,16 +14,33 @@ urlpatterns = [
     path("scores/submit/", views.submit_score),
     path('location-guesses/', views.location_guesses),
     path("leaderboard/", views.daily_leaderboard),
+    path("leaderboard/general/", views.general_leaderboard_view),
+    path("progress/summary/", views.progress_summary),
+    path("progress/streak/", views.progress_streak),
 
     path('guess/cubeur/', views.guess_cubeur),
     path('guess/competition/', views.guess_compet),
     path('guess/ranking/', views.guess_ranking),
     path('guess/podium/', views.guess_podium),
     path('guess/location/', views.guess_location),
+    path('guess/nr/', views.guess_nr),
+    path('hint/<str:game>/', views.hint_after_skip),
 
     path("cubeurs/<int:pk>/", views.cubeur_detail),
     path("competitions/<int:pk>/", views.competition_detail),
 
     path('cubeurs/search/', views.cubeur_search),
     path('competitions/search/', views.competition_search),
+    path('nr/search/', views.nr_search),
+
+    # Mode illimité (nom de code : endless)
+    path('endless/', endless_views.endless_state),
+    path('endless/start/', endless_views.endless_start),
+    path('endless/guess/', endless_views.endless_guess),
+    path('endless/leaderboard/', endless_views.endless_leaderboard),
+
+    # Page /admin (404 pour tout compte non admin)
+    path('admin/stats/', admin_api.admin_stats),
+    path('admin/users/', admin_api.admin_users),
+    path('admin/users/<int:pk>/', admin_api.admin_user_update),
 ]

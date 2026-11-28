@@ -1,0 +1,217 @@
+"""
+API de la page /admin (statistiques de jeu et gestion des joueurs).
+
+Réservée aux comptes listés dans CUBDLE_ADMIN_WCA_IDS. Pour tout le monde
+d'autre (connecté ou non), elle répond 404 comme si elle n'existait pas.
+Les statistiques ne portent que sur les joueurs connectés (seuls présents en base)
+et ignorent tout ce qui précède le lancement officiel (ARCHIVE_START).
+"""
+from collections import defaultdict
+from datetime import timedelta
+from functools import wraps
+
+from django.conf import settings
+from django.db.models import Count, Max, Min
+from django.http import Http404
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from core.dates import ARCHIVE_START, LAUNCH_DATE, parse_date, today as paris_today
+from core.leaderboards import GAME_SORT_ORDER, period_bounds
+from core.models import DailyProgress, EndlessRun, Score, User
+from core.pseudo import validate_pseudo
+
+GAMES = list(GAME_SORT_ORDER)  # cubeur, compet, ranking, podium, nr, location
+SERIES_DAYS = 30
+
+
+def is_admin(user):
+    return getattr(user, "is_authenticated", False) and user.wca_id in settings.CUBDLE_ADMIN_WCA_IDS
+
+
+def admin_only(view):
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not is_admin(request.user):
+            raise Http404  # même réponse qu'une page qui n'existe pas
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def is_perfect(slug, score, day):
+    """Mêmes PERFECT que l'affichage des classements (le coup de bol compte aussi)."""
+    if slug in ("cubeur", "compet"):
+        return score <= 2
+    if slug == "ranking":
+        return score == (0 if day >= LAUNCH_DATE else 1)
+    if slug == "podium":
+        return score == 0
+    if slug == "nr":
+        return score == 1
+    if slug == "location":
+        return score >= 5000
+    return False
+
+
+################################################################################
+#####  STATISTIQUES  ###########################################################
+################################################################################
+
+def compute_stats(period, day):
+    start, end = period_bounds(period, day)
+    start = max(start, ARCHIVE_START)
+    end = min(end, paris_today())
+
+    scores = list(
+        Score.objects.filter(date__gte=start, date__lte=end).values(
+            "user_id", "game__slug", "score", "date", "is_late",
+        )
+    )
+    on_time = [s for s in scores if not s["is_late"]]
+
+    # Nouveaux joueurs : date de création du compte, sinon date de leur tout premier score
+    first_scores = dict(
+        Score.objects.filter(date__gte=ARCHIVE_START).values("user_id").annotate(first=Min("date")).values_list("user_id", "first")
+    )
+    without_date = set(User.objects.filter(created_at__isnull=True).values_list("id", flat=True))
+    new_players = set(
+        User.objects.filter(created_at__date__gte=start, created_at__date__lte=end).values_list("id", flat=True)
+    ) | {uid for uid, first in first_scores.items() if uid in without_date and start <= first <= end}
+
+    # Par jeu : joueurs, score moyen, PERFECT, abandons (commencé sans terminer)
+    by_game = defaultdict(list)
+    for s in on_time:
+        by_game[s["game__slug"]].append(s)
+
+    progresses = DailyProgress.objects.filter(date__gte=start, date__lte=end, user__isnull=False)
+    abandoned = defaultdict(int)
+    for p in progresses:
+        for slug in GAMES:
+            started = bool(getattr(p, "location_guess" if slug == "location" else f"{slug}_guesses", None))
+            if started and not getattr(p, f"{slug}_done"):
+                abandoned[slug] += 1
+
+    per_game = []
+    for slug in GAMES:
+        entries = by_game.get(slug, [])
+        per_game.append({
+            "slug": slug,
+            "players": len({e["user_id"] for e in entries}),
+            "avg_score": round(sum(e["score"] for e in entries) / len(entries), 1) if entries else None,
+            "perfects": sum(1 for e in entries if is_perfect(slug, e["score"], e["date"])),
+            "abandoned": abandoned[slug],
+        })
+
+    runs = EndlessRun.objects.filter(started_at__date__gte=start, started_at__date__lte=end)
+    best = runs.aggregate(best=Max("found_count"))["best"]
+
+    return {
+        "period": period,
+        "start": start,
+        "end": end,
+        "totals": {
+            "active_players": len({s["user_id"] for s in scores}),
+            "games_completed": len(on_time),
+            "late_games": len(scores) - len(on_time),
+            "new_players": len(new_players),
+            "endless_runs": runs.count(),
+            "endless_players": runs.values("user_id").distinct().count(),
+            "endless_best_level": best + 1 if best is not None else None,
+        },
+        "per_game": per_game,
+        "series": daily_series(end),
+    }
+
+
+def daily_series(end):
+    """Joueurs actifs par jour (et par jeu) sur les 30 derniers jours jusqu'à `end`."""
+    start = max(ARCHIVE_START, end - timedelta(days=SERIES_DAYS - 1))
+    rows = (
+        Score.objects.filter(date__gte=start, date__lte=end, is_late=False)
+        .values("date", "game__slug")
+        .annotate(n=Count("user_id", distinct=True))
+    )
+    players = dict(
+        Score.objects.filter(date__gte=start, date__lte=end, is_late=False)
+        .values("date").annotate(n=Count("user_id", distinct=True)).values_list("date", "n")
+    )
+    per_game = defaultdict(dict)
+    for r in rows:
+        per_game[r["date"]][r["game__slug"]] = r["n"]
+
+    series, d = [], start
+    while d <= end:
+        series.append({"date": d, "players": players.get(d, 0), "games": per_game.get(d, {})})
+        d += timedelta(days=1)
+    return series
+
+
+@api_view(["GET"])
+@admin_only
+def admin_stats(request):
+    period = request.query_params.get("period", "day")
+    day = parse_date(request.query_params.get("date")) or paris_today()
+    if period not in ("day", "week", "month"):
+        return Response({"error": "Période inconnue."}, status=400)
+    return Response(compute_stats(period, day))
+
+
+################################################################################
+#####  JOUEURS  ################################################################
+################################################################################
+
+def serialize_user(user, played=None, best=None):
+    return {
+        "id": user.id,
+        "wca_id": user.wca_id,
+        "pseudo": user.pseudo,
+        "is_supporter": user.is_supporter,
+        "created_at": user.created_at,
+        "days_played": (played or {}).get("days", 0),
+        "last_played": (played or {}).get("last"),
+        "endless_best_level": best + 1 if best is not None else None,
+    }
+
+
+@api_view(["GET"])
+@admin_only
+def admin_users(request):
+    q = request.query_params.get("q", "").strip()
+    users = User.objects.all()
+    if q:
+        users = users.filter(pseudo__icontains=q) | users.filter(wca_id__icontains=q)
+
+    played = {
+        row["user_id"]: {"days": row["days"], "last": row["last"]}
+        for row in Score.objects.filter(date__gte=ARCHIVE_START).values("user_id")
+        .annotate(days=Count("date", distinct=True), last=Max("date"))
+    }
+    best = dict(EndlessRun.objects.values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
+
+    rows = [serialize_user(u, played.get(u.id), best.get(u.id)) for u in users]
+    # les plus actifs d'abord, puis par pseudo
+    rows.sort(key=lambda r: (-(r["days_played"]), r["pseudo"].lower()))
+    return Response(rows)
+
+
+@api_view(["PATCH"])
+@admin_only
+def admin_user_update(request, pk):
+    user = User.objects.filter(pk=pk).first()
+    if user is None:
+        return Response({"error": "Joueur introuvable."}, status=404)
+
+    fields = []
+    if "is_supporter" in request.data:
+        user.is_supporter = bool(request.data["is_supporter"])
+        fields.append("is_supporter")
+    if "pseudo" in request.data:
+        pseudo, error = validate_pseudo(request.data["pseudo"])
+        if error:
+            return Response({"error": error}, status=400)
+        user.pseudo = pseudo
+        fields.append("pseudo")
+
+    if fields:
+        user.save(update_fields=fields)
+    return Response(serialize_user(user))

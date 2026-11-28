@@ -1,5 +1,6 @@
 import { API_URLS } from "../utils";
 import { getParisToday } from "./dates";
+import { mergeSkipLists, SKIP_GAMES } from "./skips";
 
 const STORAGE_PREFIX = "cubdle_progress";
 
@@ -8,6 +9,7 @@ const DEFAULT_PROGRESS = {
   compet_guesses: [],
   ranking_guesses: [],
   podium_guesses: [],
+  nr_guesses: [],
   location_guess: {},
 
   cubeur_done: false,
@@ -15,10 +17,14 @@ const DEFAULT_PROGRESS = {
   ranking_done: false,
   podium_done: false,
   location_done: false,
+  nr_done: false,
 
   cubeur_latest_hint: null,
   compet_latest_hint: null,
   podium_latest_hint: {},
+
+  // « Passer à l'indice » : { jeu: [{ at, n, to }, ...] }
+  skips: {},
 
   pending_scores: {},
 };
@@ -52,8 +58,32 @@ function getStorageKey(date = getActiveDate()) {
 }
 
 // On garde la progression des MAX_STORED_DAYS derniers jours joués
-// (aujourd'hui + archives), jamais celle du jour actif.
-const MAX_STORED_DAYS = 15;
+// (aujourd'hui + archives, pour le calendrier), jamais celle du jour actif.
+const MAX_STORED_DAYS = 150;
+
+/** Jeux terminés LE JOUR MÊME par date (hors parties en archive) : {date: [slugs]}. */
+export function getLocalOnTimeDoneByDate() {
+  const result = {};
+  for (const key of getStoredDayKeys()) {
+    const date = key.slice(STORAGE_PREFIX.length + 1);
+    const progress = loadProgress(date);
+    result[date] = ["cubeur", "compet", "ranking", "podium", "nr", "location"].filter(
+      (g) => progress[`${g}_done`] && !progress[`${g}_done_late`]
+    );
+  }
+  return result;
+}
+
+/** Jeux terminés par date, d'après la progression locale : {date: [slugs]}. */
+export function getLocalDoneByDate() {
+  const result = {};
+  for (const key of getStoredDayKeys()) {
+    const date = key.slice(STORAGE_PREFIX.length + 1);
+    const progress = loadProgress(date);
+    result[date] = ["cubeur", "compet", "ranking", "podium", "nr", "location"].filter((g) => progress[`${g}_done`]);
+  }
+  return result;
+}
 
 function getStoredDayKeys() {
   return Object.keys(localStorage)
@@ -98,6 +128,8 @@ export function addGuess(field, value) {
 export function saveDone(field) {
   const progress = loadProgress();
   progress[field] = true;
+  // Partie jouée en archive : ne compte pas pour la série 🔥
+  if (isArchiveDate()) progress[`${field}_late`] = true;
   saveProgress(progress);
   pushProgress(progress);
   return progress;
@@ -135,6 +167,19 @@ export function saveLatestHint(field, hint) {
   progress[`${field}_latest_hint`] = hint;
   saveProgress(progress);
   pushProgress(progress);
+}
+
+export function getSkips(game) {
+  return loadProgress().skips?.[game] ?? [];
+}
+
+export function addSkip(game, entry) {
+  const progress = loadProgress();
+  progress.skips = { ...(progress.skips || {}) };
+  progress.skips[game] = mergeSkipLists(progress.skips[game], [entry]);
+  saveProgress(progress);
+  pushProgress(progress);
+  return progress.skips[game];
 }
 
 export function getLatestHint(field) {
@@ -180,7 +225,7 @@ export async function refreshFromServer() {
 function mergeProgress(local, remote) {
   const merged = { ...local };
 
-  for (const field of ["cubeur_guesses", "compet_guesses", "ranking_guesses", "podium_guesses"]) {
+  for (const field of ["cubeur_guesses", "compet_guesses", "ranking_guesses", "podium_guesses", "nr_guesses"]) {
     merged[field] = (remote[field]?.length ?? 0) > (local[field]?.length ?? 0)
       ? remote[field]
       : local[field];
@@ -190,7 +235,7 @@ function mergeProgress(local, remote) {
     ? local.location_guess
     : remote.location_guess;
 
-  for (const field of ["cubeur_done", "compet_done", "ranking_done", "podium_done", "location_done"]) {
+  for (const field of ["cubeur_done", "compet_done", "ranking_done", "podium_done", "location_done", "nr_done"]) {
     merged[field] = local[field] || remote[field];
   }
 
@@ -198,6 +243,7 @@ function mergeProgress(local, remote) {
     "cubeur_latest_hint",
     "compet_latest_hint",
     "podium_latest_hint",
+    "nr_latest_hint",
   ];
 
   for (const field of hintFields) {
@@ -214,6 +260,12 @@ function mergeProgress(local, remote) {
     } else {
       merged[field] = remote[field] ?? DEFAULT_PROGRESS[field];
     }
+  }
+
+  merged.skips = {};
+  for (const game of SKIP_GAMES) {
+    const list = mergeSkipLists(local.skips?.[game], remote.skips?.[game]);
+    if (list.length) merged.skips[game] = list;
   }
 
   return merged;

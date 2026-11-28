@@ -16,12 +16,29 @@ export const API_URLS = {
   scoresSubmit: `${API_BASE}scores/submit/`,
   locationGuesses: `${API_BASE}location-guesses/`,
   leaderboard: `${API_BASE}leaderboard/`,
+  leaderboardGeneral: `${API_BASE}leaderboard/general/`,
+  progressSummary: `${API_BASE}progress/summary/`,
+  progressStreak: `${API_BASE}progress/streak/`,
 
   guessCubeur: `${API_BASE}guess/cubeur/`,
   guessRanking: `${API_BASE}guess/ranking/`,
   guessPodium: `${API_BASE}guess/podium/`,
   guessLocation: `${API_BASE}guess/location/`,
   guessCompet: `${API_BASE}guess/competition/`,
+  guessNr: `${API_BASE}guess/nr/`,
+  hintAfterSkip: (game) => `${API_BASE}hint/${game}/`,
+  nrSearch: `${API_BASE}nr/search/`,
+
+  // Mode infini (nom de code : endless)
+  endless: `${API_BASE}endless/`,
+  endlessStart: `${API_BASE}endless/start/`,
+  endlessGuess: `${API_BASE}endless/guess/`,
+  endlessLeaderboard: `${API_BASE}endless/leaderboard/`,
+
+  // Page /admin (404 pour les non-admins)
+  adminStats: `${API_BASE}admin/stats/`,
+  adminUsers: `${API_BASE}admin/users/`,
+  adminUser: (id) => `${API_BASE}admin/users/${id}/`,
   
   cubeurDetail: (id) => `${API_BASE}cubeurs/${id}/`,
   competitionDetail: (id) => `${API_BASE}competitions/${id}/`,
@@ -127,4 +144,17 @@ export function formatDistance(distanceM) {
   }
 
   return `${(distanceM / 1000).toFixed(1)} km`;
+}
+
+/**
+ * Formate une valeur brute WCA de record :
+ * FMC (nombre de coups, moyenne ×100), Multi-Blind (encodage 0DDTTTTTMM), sinon centisecondes.
+ */
+export function formatRecordValue(value, eventId, recordType) {
+  if (value == null) return "";
+  if (eventId === "333fm") {
+    if (recordType === "average") return (value / 100).toFixed(2);
+    return String(value);
+  }
+  return formatRankingScore(value, eventId);
 }

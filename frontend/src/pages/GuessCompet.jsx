@@ -1,4 +1,8 @@
+import { useArchiveDate } from '../utils/archiveContext';
 import { useState, useEffect, useRef } from 'react';
+import SkipHint from '../components/ui/SkipHint';
+import { skippedTotal, HINT_INTERVAL as SKIP_INTERVAL } from '../utils/skips';
+import { isLaunched } from '../utils/dates';
 import { Link } from 'react-router-dom';
 import { API_URLS } from '../utils';
 import WordleGrid from '../components/ui/WordleGrid';
@@ -10,7 +14,7 @@ import GameNavCard from '../components/ui/GameNavCard';
 import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
-import { addGuess, saveDone, getGuesses, getDone, saveLatestHint, getLatestHint, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
+import { addGuess, saveDone, getGuesses, getDone, saveLatestHint, getLatestHint, getSkips, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
 
 
 function YesterdayCompet() {
@@ -26,11 +30,11 @@ function YesterdayCompet() {
   if (!name) return null;              // pas de données
 
   return (
-    <div className="flex flex-col items-center gap-1 h-[60px]">
-      <span className="font-body font-bold text-xs text-black uppercase tracking-wide">
+    <div className="flex flex-col items-center gap-1 min-h-[3.75rem]">
+      <span className="font-body font-bold text-xs md:text-sm text-black uppercase tracking-wide">
         La compétition d'hier était
       </span>
-      <span className="font-title font-extrabold text-lg text-cubdle-green">
+      <span className="font-title font-extrabold text-lg md:text-xl text-cubdle-green">
         {name}
       </span>
     </div>
@@ -39,6 +43,7 @@ function YesterdayCompet() {
 
 
 function GuessCompet() {
+  const archiveDate = useArchiveDate();
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
 
@@ -54,13 +59,16 @@ function GuessCompet() {
 
   const [latestHint, setLatestHint] = useState(() => getLatestHint("compet"));
   const [revealedHint, setRevealedHint] = useState(null);
+  // « Passer à l'indice » : erreurs ajoutées volontairement (comptent dans le score)
+  const [skips, setSkips] = useState(() => getSkips("compet"));
+  const skipped = skippedTotal(skips);
   const [revealedTiers, setRevealedTiers] = useState(0);
 
   const inputRef = useRef(null);
   const dropdownRef = useRef(null);
 
   const HINT_INTERVAL = 5;
-  const unlockedTiers = Math.floor(guesses.length / HINT_INTERVAL);
+  const unlockedTiers = Math.floor((guesses.length + skipped) / HINT_INTERVAL);
   const hintAvailable = unlockedTiers > revealedTiers;
 
 
@@ -70,6 +78,7 @@ function GuessCompet() {
       setGuesses(progress.compet_guesses);
       setDone(progress.compet_done);
       setLatestHint(progress.compet_latest_hint ?? null);
+      setSkips(progress.skips?.compet ?? []);
 
       const previousVictory = progress.compet_guesses.find(
         g => g.correct
@@ -170,7 +179,10 @@ function GuessCompet() {
         },
         credentials: 'include',
         body: JSON.stringify({
-          competition_id: compet.id
+          competition_id: compet.id,
+          // essais déjà faits (éventuellement sur un autre appareil) : compteur d'indices juste
+          previous_ids: guesses.map((g) => g.id),
+          skipped,
         }),
       });
 
@@ -212,10 +224,7 @@ function GuessCompet() {
           wca_id: compet.wca_id,
         });
 
-        submitScore(
-          "compet",
-          updated.length
-        );
+        submitScore("compet", updated.length + skipped);
       }
 
     } catch (error) {
@@ -227,6 +236,16 @@ function GuessCompet() {
     }
   };
 
+  // « Passer à l'indice » : l'indice arrive directement révélé
+  const onSkipHint = (data, newSkips) => {
+    setSkips(newSkips);
+    setLatestHint(data.hint);
+    saveLatestHint("compet", data.hint);
+    setRevealedHint(data.hint);
+    setRevealedTiers(Math.floor((guesses.length + skippedTotal(newSkips)) / SKIP_INTERVAL));
+  };
+  const canSkip = isLaunched() && !done && !hintAvailable;
+
   const revealHint = () => {
     if (!hintAvailable) return;
 
@@ -236,7 +255,7 @@ function GuessCompet() {
 
   return (
     <div className="flex flex-col items-center px-5 pt-[clamp(8px,2vh,20px)] pb-8">
-      <div className="w-full max-w-sm md:w-3/4 md:max-w-[1450px] flex flex-col gap-4">
+      <div className="w-full max-w-sm md:w-3/4 md:max-w-[90.625rem] flex flex-col gap-4">
 
         <div className="flex flex-col items-center">
 
@@ -253,7 +272,7 @@ function GuessCompet() {
             </div>
 
             <Link to="/" className="mx-auto flex items-center justify-center py-2 transition-transform hover:scale-105 active:scale-95">
-              <CubdleLogo className="text-[4em] md:text-[6em]" />
+              <CubdleLogo className="text-[4em] max-[360px]:text-[3.3em] md:text-[6em]" />
             </Link>
 
             <div className="absolute right-1 md:right-4">
@@ -267,7 +286,7 @@ function GuessCompet() {
             </div>
           </div>
 
-          <span className="font-body text-2xl text-white/60 mt-12">Devine la compétition</span>
+          <span className="font-body text-2xl max-[360px]:text-xl text-white/80 mt-12">Devine la compétition</span>
         </div>
 
         {/* ── VICTORY ── */}
@@ -322,7 +341,7 @@ function GuessCompet() {
                     }
                   }}
                   className={`${submitting ? "opacity-50" : ""} w-full pl-9 ${
-                    hintAvailable ? "pr-12" : "pr-4"
+                    hintAvailable || canSkip ? "pr-12" : "pr-4"
                   } py-3 bg-white border-2 border-black rounded-xl font-body text-sm text-black placeholder:text-black/30 outline-none focus:border-cubdle-yellow transition-colors`}
                 />
 
@@ -335,6 +354,17 @@ function GuessCompet() {
                   >
                     💡
                   </button>
+                )}
+
+                {canSkip && (
+                  <SkipHint
+                    game="compet"
+                    errors={guesses.length + skipped}
+                    guessCount={guesses.length}
+                    previousIds={guesses.map((g) => g.id)}
+                    onHint={onSkipHint}
+                    className="absolute right-3 top-1/2 -translate-y-1/2"
+                  />
                 )}
               </div>
 
@@ -378,7 +408,8 @@ function GuessCompet() {
         )}
 
         {/* ── COMPÉT D'HIER ── */}
-        <YesterdayCompet />
+        {/* Pas en archive : la réponse de la veille pourrait être un autre défi encore à jouer */}
+        {!archiveDate && <YesterdayCompet />}
 
         {/* ── BOUTONS ── */}
         <ActionButtons

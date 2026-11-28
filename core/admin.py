@@ -4,12 +4,16 @@ from .models import (
     Event, Cubeur, CubeurRanking,
     Competition, ChampionshipResult,
     CubeurNationalityException,
-    DailyChallenge
+    DailyChallenge,
+    NationalRecord,
+    EndlessPlayer, EndlessRun,
 )
 
 @admin.register(User)
 class UserAdmin(admin.ModelAdmin):
-    list_display = ("wca_id", "pseudo")
+    list_display = ("wca_id", "pseudo", "is_supporter")
+    list_editable = ("is_supporter",)
+    list_filter = ("is_supporter",)
     search_fields = ("wca_id", "pseudo")
 
 
@@ -128,3 +132,24 @@ class CubeurNationalityExceptionAdmin(admin.ModelAdmin):
 @admin.register(DailyChallenge)
 class DailyChallengeAdmin(admin.ModelAdmin):
     list_display = ("date", "cubeur", "competition", "ranking_cubeur", "ranking_event", "ranking_result_type", "podium_competition", "podium_event", "location_competition")
+
+@admin.register(NationalRecord)
+class NationalRecordAdmin(admin.ModelAdmin):
+    list_display = ("event_id", "record_type", "value", "name", "competition_name", "date", "record_tag")
+    list_filter = ("event_id", "record_type", "record_tag")
+    search_fields = ("name", "wca_id", "competition_name", "competition_id")
+    date_hierarchy = "date"
+
+
+@admin.register(EndlessPlayer)
+class EndlessPlayerAdmin(admin.ModelAdmin):
+    list_display = ("user", "tokens", "tokens_refreshed_at")
+    search_fields = ("user__pseudo", "user__wca_id")
+
+
+@admin.register(EndlessRun)
+class EndlessRunAdmin(admin.ModelAdmin):
+    list_display = ("user", "status", "found_count", "errors_total", "lives", "started_at", "ended_at")
+    list_filter = ("status",)
+    search_fields = ("user__pseudo", "user__wca_id")
+    raw_id_fields = ("target", "base")

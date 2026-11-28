@@ -1,0 +1,89 @@
+from datetime import date, datetime, timezone as dt_timezone
+
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import AccessToken
+
+from core.models import Cubeur, DailyProgress, EndlessRun, Game, Score, User
+from core.tests.test_dates import at_paris
+
+
+@override_settings(CUBDLE_ADMIN_WCA_IDS=["2022TREM02"])
+class AdminApiTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.games = {s: Game.objects.get_or_create(slug=s, defaults={"name": s})[0] for s in ("cubeur", "location", "nr")}
+        cls.admin = User.objects.create(wca_id="2022TREM02", pseudo="Alexis")
+        cls.alice = User.objects.create(wca_id="2008MART01", pseudo="Alice")
+        cls.bob = User.objects.create(wca_id="2009DURA01", pseudo="Bob",
+                                      created_at=datetime(2026, 12, 2, 10, tzinfo=dt_timezone.utc))
+
+        def score(user, slug, value, d, late=False):
+            Score.objects.create(user=user, game=cls.games[slug], score=value, date=d, is_late=late)
+
+        score(cls.alice, "cubeur", 2, date(2026, 11, 20))     # 1er score d'Alice : novembre
+        score(cls.alice, "cubeur", 5, date(2026, 12, 2))
+        score(cls.alice, "location", 5000, date(2026, 12, 2))
+        score(cls.bob, "cubeur", 1, date(2026, 12, 2))
+        score(cls.bob, "nr", 3, date(2026, 12, 1), late=True)
+        score(cls.alice, "cubeur", 4, date(2026, 7, 1))       # avant le lancement : ignoré
+        DailyProgress.objects.create(user=cls.admin, date=date(2026, 12, 2), cubeur_guesses=[{"id": 1}])
+        target = Cubeur.objects.create(wca_id="2010XXXX01", first_name="A", last_name="B", wca_year=2010)
+        EndlessRun.objects.create(user=cls.alice, status="lost", lives=0, found_count=6, target=target)
+
+    def client_for(self, user=None):
+        client = APIClient()
+        if user:
+            token = AccessToken(); token["user_id"] = user.id
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        return client
+
+    def test_404_for_everyone_else(self):
+        for user in (None, self.alice):
+            client = self.client_for(user)
+            self.assertEqual(client.get("/api/admin/stats/").status_code, 404)
+            self.assertEqual(client.get("/api/admin/users/").status_code, 404)
+            self.assertEqual(client.patch(f"/api/admin/users/{self.bob.id}/", {"is_supporter": True}, format="json").status_code, 404)
+        self.assertNotIn("is_admin", self.client_for(self.alice).get("/api/auth/me/").data)
+        self.assertTrue(self.client_for(self.admin).get("/api/auth/me/").data["is_admin"])
+
+    def test_day_stats(self):
+        with at_paris(2026, 12, 3):
+            data = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data
+        t = data["totals"]
+        self.assertEqual((t["active_players"], t["games_completed"], t["late_games"]), (2, 3, 0))
+        self.assertEqual(t["new_players"], 1)  # Bob (compte créé le 2), Alice a commencé en novembre
+        cubeur = next(g for g in data["per_game"] if g["slug"] == "cubeur")
+        self.assertEqual((cubeur["players"], cubeur["avg_score"], cubeur["perfects"], cubeur["abandoned"]), (2, 3.0, 1, 1))
+        location = next(g for g in data["per_game"] if g["slug"] == "location")
+        self.assertEqual(location["perfects"], 1)
+
+    def test_month_stats_and_series(self):
+        with at_paris(2026, 12, 3):
+            data = self.client_for(self.admin).get("/api/admin/stats/?period=month&date=2026-12-02").data
+        t = data["totals"]
+        self.assertEqual((t["active_players"], t["games_completed"], t["late_games"]), (2, 3, 1))
+        self.assertEqual(str(data["end"]), "2026-12-03")  # pas au-delà d'aujourd'hui
+        days = {str(p["date"]): p for p in data["series"]}
+        self.assertEqual(days["2026-12-02"]["players"], 2)
+        self.assertEqual(days["2026-12-02"]["games"]["cubeur"], 2)
+        self.assertEqual(days["2026-11-20"]["players"], 1)
+
+    def test_nothing_before_launch(self):
+        with at_paris(2026, 12, 3):
+            data = self.client_for(self.admin).get("/api/admin/stats/?period=month&date=2026-07-15").data
+        self.assertEqual(data["totals"]["games_completed"], 0)
+
+    def test_users_list_and_updates(self):
+        client = self.client_for(self.admin)
+        rows = client.get("/api/admin/users/").data
+        alice = next(r for r in rows if r["pseudo"] == "Alice")
+        self.assertEqual((alice["days_played"], alice["endless_best_level"]), (2, 7))
+        self.assertEqual([r["pseudo"] for r in client.get("/api/admin/users/?q=dura").data], ["Bob"])
+
+        r = client.patch(f"/api/admin/users/{self.bob.id}/", {"is_supporter": True, "pseudo": "  Bobby  "}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.bob.refresh_from_db()
+        self.assertEqual((self.bob.is_supporter, self.bob.pseudo), (True, "Bobby"))
+        r = client.patch(f"/api/admin/users/{self.bob.id}/", {"pseudo": "Bob ❤️"}, format="json")
+        self.assertEqual(r.status_code, 400)
