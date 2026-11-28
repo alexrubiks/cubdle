@@ -1,6 +1,11 @@
 import { useState } from "react";
 
-export default function WordleGrid({ columns, guesses }) {
+/**
+ * Options (mode infini) :
+ * - rowKey(guess, i) : clé stable d'une ligne (pour rejouer une animation à son changement)
+ * - cellProps(guess, colIndex, i) : { className, style } ajoutés autour de chaque case
+ */
+export default function WordleGrid({ columns, guesses, rowKey, cellProps }) {
   const [openedCell, setOpenedCell] = useState(null);
   const gridTemplate = columns.map(col => col.width).join(' ');
 
@@ -23,21 +28,26 @@ export default function WordleGrid({ columns, guesses }) {
           ))}
 
           {/* ── ROWS ── */}
-          {guesses.map((guess, i) => (
-            columns.map(col => (
-              <div
-                key={`${i}-${col.key}`}
-                className="flex items-center justify-center"
-              >
-                {col.renderCell(
-                  guess,
-                  `${i}-${col.key}`,
-                  openedCell,
-                  setOpenedCell
-                )}
-              </div>
-            ))
-          ))}
+          {guesses.map((guess, i) => {
+            const row = rowKey ? rowKey(guess, i) : i;
+            return columns.map((col, c) => {
+              const extra = cellProps?.(guess, c, i) ?? {};
+              return (
+                <div
+                  key={`${row}-${col.key}`}
+                  className={`flex items-center justify-center ${extra.className ?? ""}`}
+                  style={extra.style}
+                >
+                  {col.renderCell(
+                    guess,
+                    `${row}-${col.key}`,
+                    openedCell,
+                    setOpenedCell
+                  )}
+                </div>
+              );
+            });
+          })}
 
         </div>
       </div>

@@ -1,22 +1,39 @@
-import { Trophy } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Trophy, CalendarDays, Infinity as InfinityIcon } from 'lucide-react';
 
-function ActionButtons({ onLeaderboard, onHowToPlay }) {
+const BUTTON = "flex-1 py-2.5 border-4 border-black rounded-xl font-title font-extrabold text-sm max-[425px]:text-xs hover:scale-105 active:scale-95 transition-transform flex items-center justify-center gap-1.5";
+const ICON = "w-[1.0625rem] h-[1.0625rem] max-[425px]:w-[0.8125rem] max-[425px]:h-[0.8125rem]";
+
+/**
+ * Boutons du bas de page. `withExtras` (accueil uniquement, à partir du lancement) :
+ * une rangée en plus au-dessus avec « Anciens défis » et « Mode infini ».
+ */
+function ActionButtons({ onLeaderboard, onHowToPlay, withExtras = false }) {
   return (
-    <div className="flex gap-2.5 w-full mt-6 max-w-sm px-8 mx-auto">
-      <button
-        onClick={onLeaderboard}
-        className="flex-1 py-2.5 bg-cubdle-yellow border-4 border-black rounded-xl font-title font-extrabold text-sm max-[425px]:text-xs hover:scale-105 active:scale-95 transition-transform flex items-center justify-center gap-1.5"
-      >
-        <Trophy className="w-[1.0625rem] h-[1.0625rem] max-[425px]:w-[0.8125rem] max-[425px]:h-[0.8125rem]" />
-        <span>Classements</span>
-      </button>
+    <div className="flex flex-col gap-2.5 w-full mt-6 max-w-sm px-8 mx-auto">
+      {withExtras && (
+        <div className="flex gap-2.5">
+          <Link to="/archives" className={`${BUTTON} bg-cubdle-blue`}>
+            <CalendarDays className={ICON} strokeWidth={2.5} />
+            <span>Anciens défis</span>
+          </Link>
+          <Link to="/infini" className={`${BUTTON} bg-cubdle-red`}>
+            <InfinityIcon className={ICON} strokeWidth={3} />
+            <span>Mode infini</span>
+          </Link>
+        </div>
+      )}
 
-      <button
-        onClick={onHowToPlay}
-        className="flex-1 py-2.5 bg-white border-4 border-black rounded-xl font-title font-extrabold text-sm max-[425px]:text-xs hover:scale-105 active:scale-95 transition-transform"
-      >
-        Comment jouer
-      </button>
+      <div className="flex gap-2.5">
+        <button onClick={onLeaderboard} className={`${BUTTON} bg-cubdle-yellow`}>
+          <Trophy className={ICON} />
+          <span>Classements</span>
+        </button>
+
+        <button onClick={onHowToPlay} className={`${BUTTON} bg-white`}>
+          Comment jouer
+        </button>
+      </div>
     </div>
   );
 }

@@ -26,6 +26,27 @@ export const HOW_TO_PLAY_CONTENT = {
         🔥 Termine les 6 jeux chaque jour pour faire grimper ta <strong>streak</strong>.
         <br /><br />
         Tu as manqué un jour ? Tu peux <strong>rattraper les défis manqués</strong> à partir de 10 jours après leur date, depuis « Anciens défis » (hors classement).
+        <br /><br />
+        ∞ Envie de jouer encore ? Le <strong>mode infini</strong> enchaîne les cubeurs à deviner, de plus en plus durs, jusqu'à ce que tu n'aies plus de vies.
+      </>
+    ),
+  },
+
+  infini: {
+    title: "Mode infini",
+    body: (
+      <>
+        Devine des <strong>cubeurs à la suite</strong>, sans limite : à chaque cubeur trouvé, tu passes au <strong>niveau suivant</strong>, et les cubeurs sont de moins en moins connus.
+        <br /><br />
+        ❤️ Tu commences avec <strong>10 vies</strong>. Chaque mauvaise proposition en coûte une, chaque cubeur trouvé t'en rend une (10 au maximum). Plus de vies, partie terminée !
+        <br /><br />
+        🔁 Le cubeur que tu viens de trouver devient ta <strong>ligne de départ</strong> pour le suivant : ses cases sont comparées au nouveau cubeur à deviner. Elle est gratuite et ne coûte pas de vie.
+        <br /><br />
+        💡 Après <strong>3 erreurs</strong> sur un même cubeur, la première lettre de son nom est dévoilée, puis une de plus toutes les 3 erreurs.
+        <br /><br />
+        🟡 Tu as <strong>3 jetons de partie</strong> : lancer une partie en coûte un, et tu en regagnes un <strong>toutes les heures</strong>. Une seule partie à la fois : en relancer une termine celle en cours.
+        <br /><br />
+        🏆 Le classement retient ta <strong>meilleure partie</strong> : le plus de cubeurs trouvés, puis le moins d'erreurs. Le mode infini est réservé aux joueurs connectés.
       </>
     ),
   },

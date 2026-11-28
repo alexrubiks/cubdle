@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Trophy, Lock, ChevronLeft, ChevronRight, History, Coins } from 'lucide-react';
+import { X, Trophy, Lock, ChevronLeft, ChevronRight, History, Coins, Infinity as InfinityIcon } from 'lucide-react';
 import { API_URLS } from '../../utils';
 import { isLaunched, getParisToday, addDays, formatDateFr, ARCHIVE_START } from '../../utils/dates';
 import { loadProgress } from '../../utils/localProgress';
 import LeaderboardModalLegacy from './LeaderboardModalLegacy';
 import SupporterBadge from './SupporterBadge';
+import EndlessBoard from './EndlessBoard';
 import { useArchiveDate } from '../../utils/archiveContext';
 
 /*
@@ -82,6 +83,7 @@ const PERIODS = [
 ];
 
 const GENERAL = "general";
+const INFINI = "infini"; // mode infini : meilleure partie de chaque joueur, sans période
 
 /** Jeux existant à cette date (le NR n'existe qu'à partir du lancement). */
 function getGames(date) {
@@ -347,11 +349,12 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
 
   // Si le jeu actif n'existe pas à cette date (NR avant le lancement), retour au général
   const currentGame = games.find((g) => g.slug === activeTab);
-  const tab = activeTab === GENERAL || currentGame ? activeTab : GENERAL;
-  const locked = tab !== GENERAL && isLocked(tab);
+  const tab = activeTab === GENERAL || activeTab === INFINI || currentGame ? activeTab : GENERAL;
+  const infini = tab === INFINI;
+  const locked = tab !== GENERAL && !infini && isLocked(tab);
 
   // Classement d'un jeu sur un jour (scores) ; sinon somme des points (général ou un jeu)
-  const isDayGame = tab !== GENERAL && period === "day";
+  const isDayGame = tab !== GENERAL && !infini && period === "day";
   const pointsMode = !isDayGame;
 
   const step = (direction) => {
@@ -365,7 +368,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
   };
 
   useEffect(() => {
-    if (locked) return;
+    if (locked || infini) return;
 
     const url = isDayGame
       ? `${API_URLS.leaderboard}?game=${tab}&date=${date}${showLate && date !== today ? "&include_late=1" : ""}`
@@ -383,7 +386,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
       .finally(() => setLoading(false));
 
     return () => controller.abort();
-  }, [tab, date, period, showLate, locked, today, isDayGame]);
+  }, [tab, date, period, showLate, locked, today, isDayGame, infini]);
 
   // On n'affiche que des données correspondant à l'onglet et à la période courants
   const json = data?.key === `${tab}|${period}` ? data.json : null;
@@ -419,9 +422,17 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
 
         {/* TABS */}
         <div className="flex flex-col gap-2 max-[425px]:gap-1.5">
-          <TabButton active={tab === GENERAL} onClick={() => setActiveTab(GENERAL)}>
-            Général
-          </TabButton>
+          <div className="grid grid-cols-2 gap-2 max-[425px]:gap-1.5">
+            <TabButton active={tab === GENERAL} onClick={() => setActiveTab(GENERAL)}>
+              Général
+            </TabButton>
+            <TabButton active={infini} onClick={() => setActiveTab(INFINI)}>
+              <span className="inline-flex items-center gap-1">
+                <InfinityIcon size={16} strokeWidth={3} />
+                Infini
+              </span>
+            </TabButton>
+          </div>
 
           {[games.slice(0, 3), games.slice(3)].map((line, i) => (
             <div key={i} className={`grid ${line.length > 2 ? "grid-cols-3" : "grid-cols-2"} gap-2 max-[425px]:gap-1.5`}>
@@ -440,7 +451,12 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
           ))}
         </div>
 
-        {/* PÉRIODE + SÉLECTEUR (communs à tous les onglets) */}
+        {/* PÉRIODE + SÉLECTEUR (communs à tous les onglets, sauf le mode infini) */}
+        {infini ? (
+          <p className="mt-4 max-[425px]:mt-3 text-center font-body text-xs text-black/60">
+            Meilleure partie de chaque joueur : le plus de cubeurs trouvés, puis le moins d'erreurs.
+          </p>
+        ) : (
         <div className="mt-4 max-[425px]:mt-3 flex flex-col items-center gap-2">
           <div className="flex rounded-xl border-2 border-black overflow-hidden">
             {PERIODS.map((p) => (
@@ -493,6 +509,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
             </details>
           )}
         </div>
+        )}
 
         {/* OPTIONS (classement d'un jeu sur un jour) */}
         {isDayGame && !locked && (
@@ -526,7 +543,9 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
 
         {/* LISTE */}
         <div className="mt-4 max-[425px]:mt-3 flex-1 overflow-y-auto">
-          {locked ? (
+          {infini ? (
+            <EndlessBoard />
+          ) : locked ? (
             <div className="flex flex-col items-center gap-3 py-6 text-center">
               <Lock size={28} strokeWidth={2.5} />
               <p className="font-body text-sm text-black/70">

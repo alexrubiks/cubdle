@@ -5,7 +5,6 @@ import HowToPlayModal from '../components/ui/HowToPlayModal';
 import MenuButton from '../components/ui/MenuButton';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import { Link } from 'react-router-dom';
-import { CalendarDays } from 'lucide-react';
 import { isLaunched, getParisToday } from '../utils/dates';
 import { loadProgress } from '../utils/localProgress';
 import { doneLabel } from '../utils/scoreLabels';
@@ -110,17 +109,8 @@ export default function Home() {
         <ActionButtons
           onLeaderboard={() => setShowLeaderboard(true)}
           onHowToPlay={() => setShowHowToPlay(true)}
+          withExtras={isLaunched()}
         />
-
-        {isLaunched() && (
-          <Link
-            to="/archives"
-            className="mt-3 flex items-center justify-center gap-1.5 font-body text-sm font-bold text-white/80 underline-offset-4 hover:text-white hover:underline"
-          >
-            <CalendarDays size={16} strokeWidth={2.5} />
-            Anciens défis
-          </Link>
-        )}
 
         {showLeaderboard && (
           <LeaderboardModal onClose={() => setShowLeaderboard(false)} />

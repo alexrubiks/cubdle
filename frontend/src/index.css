@@ -43,3 +43,28 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .tile-flip-intro, .tile-flip-run { animation: none; transition: none; }
 }
+
+/* ── Mode infini ─────────────────────────────────────────────────────── */
+/* mauvaises propositions qui s'effacent au passage de niveau */
+.endless-fade-out { opacity: 0; transform: scale(0.96); transition: opacity 450ms ease-in, transform 450ms ease-in; }
+/* bandeau « Niveau réussi » et cœur gagné */
+@keyframes endless-pop {
+  0%   { transform: scale(0.6); opacity: 0; }
+  60%  { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.endless-pop { animation: endless-pop 380ms ease-out both; }
+/* cœur perdu */
+@keyframes endless-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px) rotate(-8deg); }
+  40% { transform: translateX(3px) rotate(8deg); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+.endless-shake { animation: endless-shake 420ms ease-in-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .endless-fade-out { transition: none; }
+  .endless-pop, .endless-shake { animation: none; }
+}

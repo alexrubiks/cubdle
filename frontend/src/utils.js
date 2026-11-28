@@ -28,6 +28,12 @@ export const API_URLS = {
   guessNr: `${API_BASE}guess/nr/`,
   hintAfterSkip: (game) => `${API_BASE}hint/${game}/`,
   nrSearch: `${API_BASE}nr/search/`,
+
+  // Mode infini (nom de code : endless)
+  endless: `${API_BASE}endless/`,
+  endlessStart: `${API_BASE}endless/start/`,
+  endlessGuess: `${API_BASE}endless/guess/`,
+  endlessLeaderboard: `${API_BASE}endless/leaderboard/`,
   
   cubeurDetail: (id) => `${API_BASE}cubeurs/${id}/`,
   competitionDetail: (id) => `${API_BASE}competitions/${id}/`,

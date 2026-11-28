@@ -19,6 +19,7 @@ import StreakBadge from './components/ui/StreakBadge';
 import { API_URLS } from './utils';
 import { loadProgress, saveProgress, resetProgress, flushPendingScores, withDate } from "./utils/localProgress";
 import { getParisToday, useParisToday } from './utils/dates';
+import InfiniteMode from './pages/InfiniteMode';
 import GameRoute from './components/GameRoute';
 import GuessNR from './pages/GuessNR';
 import Archives from './pages/Archives';
@@ -52,6 +53,7 @@ export default function App() {
       '/nr': 'Devine le NR · Cubdle',
       '/location': 'Devine la localisation · Cubdle',
       '/archives': 'Anciens défis · Cubdle',
+      '/infini': 'Mode infini · Cubdle',
       '/privacy': 'Politique de confidentialité · Cubdle',
       '/legal': 'Mentions légales · Cubdle',
     };
@@ -165,6 +167,7 @@ export default function App() {
           <Route path="/podium" element={<GameRoute key={today} date={today}><GuessPodium /></GameRoute>} />
           <Route path="/location" element={<GameRoute key={today} date={today}><GuessLocation /></GameRoute>} />
           <Route path="/archives" element={isLaunched(today) ? <Archives /> : <Navigate to="/" replace />} />
+          <Route path="/infini" element={isLaunched(today) ? <InfiniteMode /> : <Navigate to="/" replace />} />
           <Route path="/archives/:date/:game" element={<ArchiveGame />} />
           <Route
             path="/nr"
