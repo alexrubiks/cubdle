@@ -67,21 +67,30 @@ function stackRows(rows, level, prefix) {
   return [...found, ...guesses, ...base];
 }
 
-function levelLabel(level, name, attempts) {
-  const detail = attempts == null ? 'raté' : `${attempts}`;
+function levelLabel(level, detail = null) {
   return { fullRow: true, key: `label-${level}`, className: 'pt-3 pb-1', content: (
     <span className="font-body text-xs font-bold text-white/70">
-      Niveau {level} · {name} ({detail})
+      Niveau {level}{detail ? ` · ${detail}` : ''}
     </span>
   ) };
 }
 
-/** Niveaux terminés (le plus récent en haut), chacun précédé de son séparateur. */
+/**
+ * Lignes d'un niveau passé, sans son départ (doublon avec le cubeur trouvé du niveau d'en dessous) :
+ * nombre de lignes = nombre d'essais. Le starter, lui, est rappelé dans le séparateur du niveau 1.
+ */
+function pastLevelRows(rows, level, prefix, { dim, lost = false }) {
+  const starter = level === 1 ? rows.find((r) => r.kind === 'base') : null;
+  const detail = [lost && 'raté', starter && `starter : ${starter.name}`].filter(Boolean).join(' · ');
+  return [
+    levelLabel(level, detail),
+    ...stackRows(rows.filter((r) => r.kind !== 'base'), level, prefix).map((r) => ({ ...r, dim })),
+  ];
+}
+
+/** Niveaux terminés, le plus récent en haut. */
 function historyRows(history, { dim = true } = {}) {
-  return [...history].reverse().flatMap((lvl) => [
-    levelLabel(lvl.level, lvl.target.name, lvl.attempts),
-    ...stackRows(lvl.rows, lvl.level, 'h').map((r) => ({ ...r, dim })),
-  ]);
+  return [...history].reverse().flatMap((lvl) => pastLevelRows(lvl.rows, lvl.level, 'h', { dim }));
 }
 
 function Lives({ lives, max, lostAt }) {
@@ -289,10 +298,9 @@ function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLe
 
   // « Afficher la partie » : le niveau perdu en haut, puis les niveaux précédents
   const gameRows = [
-    ...(run.last_level ? [
-      levelLabel(run.last_level.level, run.last_level.target.name, null),
-      ...stackRows(run.last_level.rows, run.last_level.level, 'l'),
-    ] : []),
+    ...(run.last_level
+      ? pastLevelRows(run.last_level.rows, run.last_level.level, 'l', { dim: false, lost: true })
+      : []),
     ...historyRows(run.history ?? [], { dim: false }),
   ];
 
@@ -548,9 +556,7 @@ export default function InfiniteMode() {
     }
   }
   const spacer = Math.max(0, layout.viewport - layout.gridTop - GRID_HEADER_H - current.length * ROW_H - BOTTOM_GAP);
-  const rows = current.length
-    ? [{ fullRow: true, key: 'spacer', style: { height: spacer }, content: null }, ...current, ...previous]
-    : [];
+  const rows = current.length ? [...current, ...previous] : [];
 
   const rowKey = (g) => g.key;
   const cellProps = (g, c) => {
@@ -636,7 +642,7 @@ export default function InfiniteMode() {
 
         <div ref={gridRef} className="w-full px-1 md:px-5">
           {rows.length > 0 && (
-            <WordleGrid columns={columns} guesses={rows} rowKey={rowKey} cellProps={cellProps} />
+            <WordleGrid columns={columns} guesses={rows} rowKey={rowKey} cellProps={cellProps} topSpacer={spacer} />
           )}
         </div>
       </div>

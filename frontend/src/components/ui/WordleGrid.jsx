@@ -5,8 +5,9 @@ import { useState } from "react";
  * - rowKey(guess, i) : clé stable d'une ligne (pour rejouer une animation à son changement)
  * - cellProps(guess, colIndex, i) : { className, style } ajoutés autour de chaque case
  * - une ligne { fullRow: true, content, className, style } occupe toute la largeur
+ * - topSpacer : espace (px) au-dessus de l'en-tête, qui reste ainsi collé aux lignes
  */
-export default function WordleGrid({ columns, guesses, rowKey, cellProps }) {
+export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpacer = 0 }) {
   const [openedCell, setOpenedCell] = useState(null);
   const gridTemplate = columns.map(col => col.width).join(' ');
 
@@ -17,6 +18,8 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps }) {
           className="grid gap-x-1 gap-y-1"
           style={{ gridTemplateColumns: gridTemplate }}
         >
+
+          {topSpacer > 0 && <div style={{ gridColumn: '1 / -1', height: topSpacer }} />}
 
           {/* ── HEADER ── */}
           {columns.map(col => (
