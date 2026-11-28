@@ -4,6 +4,7 @@ import { useState } from "react";
  * Options (mode infini) :
  * - rowKey(guess, i) : clé stable d'une ligne (pour rejouer une animation à son changement)
  * - cellProps(guess, colIndex, i) : { className, style } ajoutés autour de chaque case
+ * - une ligne { fullRow: true, content, className, style } occupe toute la largeur
  */
 export default function WordleGrid({ columns, guesses, rowKey, cellProps }) {
   const [openedCell, setOpenedCell] = useState(null);
@@ -30,6 +31,14 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps }) {
           {/* ── ROWS ── */}
           {guesses.map((guess, i) => {
             const row = rowKey ? rowKey(guess, i) : i;
+            // Ligne pleine largeur (mode infini : espace, séparateur de niveau)
+            if (guess.fullRow) {
+              return (
+                <div key={row} style={{ gridColumn: '1 / -1', ...guess.style }} className={guess.className}>
+                  {guess.content}
+                </div>
+              );
+            }
             return columns.map((col, c) => {
               const extra = cellProps?.(guess, c, i) ?? {};
               return (

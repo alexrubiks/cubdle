@@ -98,7 +98,7 @@ class EndlessApiTests(TestCase):
         return EndlessRun.objects.get(user=user or self.alice, status=EndlessRun.STATUS_ACTIVE)
 
     def wrong_id(self, run):
-        taken = {run.target_id, run.base_id, *run.guesses, *run.targets}
+        taken = {run.target_id, run.base_id, run.starter_id, *run.guesses, *run.targets}
         return next(c.id for c in self.cubeurs if c.id not in taken)
 
     # --- accès ---------------------------------------------------------------
@@ -114,17 +114,51 @@ class EndlessApiTests(TestCase):
 
     # --- partie --------------------------------------------------------------
 
-    def test_start_creates_run_with_easy_target_and_spends_a_token(self):
+    def play(self, user=None):
+        """Lance une partie et donne un starter (le moins connu des cubeurs). Renvoie l'id du starter."""
+        self.start(user)
+        starter = self.cubeurs[-1].id
+        self.guess(starter, user)
+        return starter
+
+    def test_start_spends_a_token_and_waits_for_starter(self):
         r = self.start()
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.data["tokens"], 2)
-        self.assertEqual((r.data["run"]["level"], r.data["run"]["lives"]), (1, 10))
-        self.assertIsNone(r.data["run"]["base"])
-        top20 = {c.id for c in self.cubeurs[:20]}
-        self.assertIn(self.active().target_id, top20)
+        run = r.data["run"]
+        self.assertEqual((run["level"], run["lives"], run["awaiting_starter"]), (1, 10, True))
+        self.assertIsNone(run["base"])
+        self.assertIsNone(self.active().target_id)  # rien n'est tiré avant le starter
+
+    def test_starter_is_free_then_easy_target_is_drawn(self):
+        self.start()
+        starter = self.cubeurs[0].id  # même le plus connu ne peut pas être un coup de bol
+        r = self.guess(starter)
+        self.assertTrue(r.data["starter"])
+        self.assertFalse(r.data["correct"])
+        run = r.data["run"]
+        self.assertFalse(run["awaiting_starter"])
+        self.assertEqual((run["lives"], run["errors_total"], run["level"], run["found_count"]), (10, 0, 1, 0))
+        self.assertEqual(run["base"]["id"], starter)
+        self.assertEqual(run["base"]["kind"], "base")
+        target = self.active().target_id
+        self.assertNotEqual(target, starter)
+        self.assertIn(target, {c.id for c in self.cubeurs[:20]})
+        # la proposition suivante coûte une vie
+        r = self.guess(self.wrong_id(self.active()))
+        self.assertEqual(r.data["run"]["lives"], 9)
+
+    def test_starter_never_drawn_later_nor_proposable(self):
+        starter = self.play()
+        for _ in range(25):
+            self.guess(self.active().target_id)
+        run = self.active()
+        self.assertNotIn(starter, run.targets)
+        self.assertEqual(self.guess(starter).status_code, 400)
+        self.assertIn(starter, self.client_for(self.alice).get("/api/endless/").data["run"]["exclude_ids"])
 
     def test_target_never_leaks_while_active(self):
-        self.start()
+        self.play()
         run = self.active()
         state = self.client_for(self.alice).get("/api/endless/").data["run"]
         self.assertNotIn("answer", state)
@@ -132,30 +166,8 @@ class EndlessApiTests(TestCase):
         r = self.guess(self.wrong_id(run))
         self.assertNotIn("answer", r.data["run"])
 
-    def test_starter_is_free_and_becomes_base(self):
-        r = self.start()
-        self.assertTrue(r.data["run"]["awaiting_starter"])
-        starter = self.wrong_id(self.active())
-        r = self.guess(starter)
-        self.assertTrue(r.data["starter"])
-        run = r.data["run"]
-        self.assertFalse(run["awaiting_starter"])
-        self.assertEqual((run["lives"], run["errors_total"], run["level"]), (10, 0, 1))
-        self.assertEqual(run["base"]["id"], starter)
-        self.assertEqual(run["guesses"], [])
-        # la proposition suivante coûte une vie
-        r = self.guess(self.wrong_id(self.active()))
-        self.assertEqual(r.data["run"]["lives"], 9)
-
-    def test_lucky_starter_counts_as_found(self):
-        self.start()
-        r = self.guess(self.active().target_id)
-        self.assertTrue(r.data["correct"])
-        self.assertEqual(r.data["run"]["found_count"], 1)
-
     def test_wrong_guess_costs_a_life_and_hint_after_3_errors(self):
-        self.start()
-        self.guess(self.wrong_id(self.active()))  # starter (gratuit)
+        self.play()
         for n in range(1, 4):
             r = self.guess(self.wrong_id(self.active()))
             self.assertFalse(r.data["correct"])
@@ -164,9 +176,10 @@ class EndlessApiTests(TestCase):
         target = self.active().target
         self.assertEqual(r.data["run"]["hint"], target.first_name[0])
 
-    def test_found_cubeur_becomes_base_of_next_level(self):
-        self.start()
-        self.guess(self.wrong_id(self.active()))
+    def test_found_cubeur_becomes_base_and_level_is_archived(self):
+        starter = self.play()
+        wrong = self.wrong_id(self.active())
+        self.guess(wrong)
         found = self.active().target
         r = self.guess(found.id)
         self.assertTrue(r.data["correct"])
@@ -177,18 +190,23 @@ class EndlessApiTests(TestCase):
         self.assertEqual(run["base"]["id"], found.id)
         self.assertEqual(run["hint"], "")  # la base ne compte pas comme une erreur
         new_target = self.active().target
-        self.assertNotEqual(new_target.id, found.id)
+        self.assertNotIn(new_target.id, (found.id, starter))
         # la ligne de départ est recalculée par rapport au nouveau cubeur
         self.assertEqual(run["base"]["comparison"]["rankings"]["333_average"]["target"],
                          CubeurRanking.objects.get(cubeur=new_target).national_rank)
+        # niveau 1 archivé : départ, mauvaise proposition, cubeur trouvé
+        level1 = run["history"][0]
+        self.assertEqual((level1["level"], level1["attempts"], level1["target"]["id"]), (1, 2, found.id))
+        self.assertEqual([(row["id"], row["kind"]) for row in level1["rows"]],
+                         [(starter, "base"), (wrong, "guess"), (found.id, "found")])
 
     def test_lives_capped_at_10(self):
-        self.start()
+        self.play()
         r = self.guess(self.active().target_id)
         self.assertEqual(r.data["run"]["lives"], 10)
 
     def test_cannot_repeat_a_guess_or_the_base(self):
-        self.start()
+        self.play()
         wrong = self.wrong_id(self.active())
         self.guess(wrong)
         self.assertEqual(self.guess(wrong).status_code, 400)
@@ -198,27 +216,30 @@ class EndlessApiTests(TestCase):
         self.assertEqual(self.active().lives, 10)
 
     def test_no_cubeur_twice_in_a_run(self):
-        self.start()
+        self.play()
         for _ in range(30):
             self.guess(self.active().target_id)
         run = self.active()
         self.assertEqual(len(run.targets), len(set(run.targets)))
 
-    def test_losing_reveals_answer_and_chain(self):
-        self.start()
+    def test_losing_reveals_answer_chain_with_attempts_and_last_level(self):
+        self.play()
+        self.guess(self.wrong_id(self.active()))
         first = self.active().target
-        self.guess(first.id)
+        self.guess(first.id)  # trouvé en 2 essais
         target = self.active().target
         for _ in range(10):
             r = self.guess(self.wrong_id(self.active()))
         run = r.data["run"]
         self.assertEqual(run["status"], "lost")
         self.assertEqual(run["answer"]["id"], target.id)
-        self.assertEqual(run["chain"], [f"{first.first_name} {first.last_name}"])
+        self.assertEqual(run["chain"], [{"name": f"{first.first_name} {first.last_name}", "attempts": 2}])
+        self.assertEqual(run["last_level"]["target"]["id"], target.id)
+        self.assertEqual(len(run["last_level"]["rows"]), 11)  # départ + 10 erreurs
         self.assertEqual(self.guess(self.cubeurs[0].id).status_code, 404)  # plus de partie en cours
 
     def test_restart_abandons_current_run_and_tokens_run_out(self):
-        self.start()
+        self.play()
         first = self.active()
         self.guess(first.target_id)
         self.start()
@@ -232,7 +253,7 @@ class EndlessApiTests(TestCase):
         self.assertIsNotNone(r.data["next_token_at"])
 
     def test_state_shows_best_and_resumes_active_run(self):
-        self.start()
+        self.play()
         self.guess(self.active().target_id)
         self.guess(self.wrong_id(self.active()))
         data = self.client_for(self.alice).get("/api/endless/").data
@@ -240,6 +261,7 @@ class EndlessApiTests(TestCase):
         self.assertEqual(data["run"]["level"], 2)
         self.assertEqual(len(data["run"]["guesses"]), 1)
         self.assertIsNotNone(data["run"]["base"])
+        self.assertEqual(len(data["run"]["history"]), 1)
 
     # --- classement ----------------------------------------------------------
 

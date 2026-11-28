@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Infinity as InfinityIcon, Trophy, RotateCcw, Play, LogIn, ArrowLeft } from 'lucide-react';
+import { Heart, Infinity as InfinityIcon, Trophy, RotateCcw, Play, LogIn, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { API_URLS } from '../utils';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import WordleGrid from '../components/ui/WordleGrid';
@@ -52,6 +52,37 @@ function EndlessNameCell({ guess }) {
 const columns = cubeurColumns.map((col) =>
   col.key === 'nom' ? { ...col, renderCell: (guess) => <EndlessNameCell guess={guess} /> } : col
 );
+
+// Hauteurs fixes de la grille (RubikCell h-12 + gap-y-1) pour placer le départ en bas de l'écran
+const ROW_H = 52;
+const GRID_HEADER_H = 56;
+const BOTTOM_GAP = 16;
+
+/** Lignes d'un niveau, empilées vers le haut : cubeur trouvé, propositions (récente en haut), départ en bas. */
+function stackRows(rows, level, prefix) {
+  const flagged = rows.map((r) => ({ ...r, isBase: r.kind === 'base', isFound: r.kind === 'found', key: `${prefix}-${level}-${r.kind}-${r.id}` }));
+  const found = flagged.filter((r) => r.isFound);
+  const base = flagged.filter((r) => r.isBase);
+  const guesses = flagged.filter((r) => !r.isFound && !r.isBase).reverse();
+  return [...found, ...guesses, ...base];
+}
+
+function levelLabel(level, name, attempts) {
+  const detail = attempts == null ? 'raté' : `${attempts}`;
+  return { fullRow: true, key: `label-${level}`, className: 'pt-3 pb-1', content: (
+    <span className="font-body text-xs font-bold text-white/70">
+      Niveau {level} · {name} ({detail})
+    </span>
+  ) };
+}
+
+/** Niveaux terminés (le plus récent en haut), chacun précédé de son séparateur. */
+function historyRows(history, { dim = true } = {}) {
+  return [...history].reverse().flatMap((lvl) => [
+    levelLabel(lvl.level, lvl.target.name, lvl.attempts),
+    ...stackRows(lvl.rows, lvl.level, 'h').map((r) => ({ ...r, dim })),
+  ]);
+}
 
 function Lives({ lives, max, lostAt }) {
   return (
@@ -254,8 +285,19 @@ function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLe
   const answer = run.answer;
   const { tokens, max_tokens: maxTokens, next_token_at: nextAt } = state;
   const left = useCountdown(nextAt, onRefill);
+  const [showGame, setShowGame] = useState(false);
+
+  // « Afficher la partie » : le niveau perdu en haut, puis les niveaux précédents
+  const gameRows = [
+    ...(run.last_level ? [
+      levelLabel(run.last_level.level, run.last_level.target.name, null),
+      ...stackRows(run.last_level.rows, run.last_level.level, 'l'),
+    ] : []),
+    ...historyRows(run.history ?? [], { dim: false }),
+  ];
 
   return (
+    <div className="flex w-full flex-col items-center gap-4">
     <div ref={ref} className="flex w-full flex-col sm:flex-row gap-6 bg-white border-4 border-black rounded-2xl p-6 endless-pop">
       {/* ── GAUCHE ── */}
       <div className="flex flex-1 flex-col items-center gap-4">
@@ -297,7 +339,9 @@ function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLe
             <div className="w-full h-[2px] bg-black/10 rounded-full" />
             <div className="flex flex-col items-center gap-1 text-center">
               <span className="font-body text-xs text-black/40 uppercase tracking-wide">Ta chaîne</span>
-              <p className="font-body text-xs text-black/70 leading-relaxed">{run.chain.join(' → ')}</p>
+              <p className="font-body text-xs text-black/70 leading-relaxed">
+                {run.chain.map((c) => `${c.name} (${c.attempts})`).join(' → ')}
+              </p>
             </div>
           </>
         )}
@@ -345,6 +389,22 @@ function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLe
         <ShareBlock guesses={run} buildShareText={buildEndlessShareText} />
       </div>
     </div>
+
+    {gameRows.length > 0 && (
+      <button
+        onClick={() => setShowGame((v) => !v)}
+        className="flex items-center gap-2 rounded-full border-2 border-black bg-white px-4 py-1.5 font-body text-sm font-bold transition-transform hover:scale-105 active:scale-95"
+      >
+        {showGame ? <EyeOff size={16} strokeWidth={2.5} /> : <Eye size={16} strokeWidth={2.5} />}
+        {showGame ? 'Masquer la partie' : 'Afficher la partie'}
+      </button>
+    )}
+    {showGame && (
+      <div className="w-full max-w-[100vw] px-1">
+        <WordleGrid columns={columns} guesses={gameRows} rowKey={(g) => g.key} />
+      </div>
+    )}
+    </div>
   );
 }
 
@@ -367,6 +427,22 @@ export default function InfiniteMode() {
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const timers = useRef([]);
+  const topRef = useRef(null);     // niveau, vies, recherche
+  const gridRef = useRef(null);
+  const [layout, setLayout] = useState({ viewport: 0, gridTop: 0 });
+
+  // Position de la grille et hauteur de l'écran, pour placer le départ en bas de l'écran
+  useEffect(() => {
+    const measure = () => {
+      if (!gridRef.current) return;
+      const gridTop = gridRef.current.getBoundingClientRect().top + window.scrollY;
+      setLayout((l) => (l.viewport === window.innerHeight && l.gridTop === gridTop ? l : { viewport: window.innerHeight, gridTop }));
+    };
+    const observer = new ResizeObserver(measure);
+    if (topRef.current) observer.observe(topRef.current);
+    window.addEventListener('resize', measure);
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+  }, [screen, run?.awaiting_starter]);
 
   const loadState = useCallback(() => {
     if (!isLoggedIn()) return;
@@ -423,6 +499,7 @@ export default function InfiniteMode() {
     if (data.starter) {
       setRun(data.run);
       setFlipLevel(data.run.level);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -440,7 +517,11 @@ export default function InfiniteMode() {
       setLevelUp(null);
       setRun(data.run);
       if (data.run.status !== 'active') endRun(data.run);
-      else setFlipLevel(data.run.level);
+      else {
+        setFlipLevel(data.run.level);
+        // on remonte : le nouveau départ se retrouve en bas de l'écran
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }, NEXT_LEVEL_AT));
   };
 
@@ -451,16 +532,30 @@ export default function InfiniteMode() {
   };
 
   // ── Lignes de la grille ──
-  let rows = [];
+  // Niveau en cours empilé vers le haut (départ en bas), précédé d'un espace qui place
+  // le départ en bas de l'écran ; les niveaux précédents dessous, en opacité réduite.
+  let current = [];
+  let previous = [];
   if (run?.status === 'active' || levelUp) {
-    const base = run?.base ? [{ ...run.base, isBase: true }] : [];
-    const guesses = [...(run?.guesses ?? [])].reverse();  // la plus récente en haut
-    rows = [...(levelUp ? [levelUp.row] : []), ...base, ...guesses];
+    const base = run?.base ? [{ ...run.base, kind: 'base' }] : [];
+    const level = stackRows([...base, ...(run?.guesses ?? [])], run?.level, 'c');
+    current = levelUp ? [{ ...levelUp.row, isFound: true, key: `c-found-${levelUp.row.id}` }, ...level] : level;
+    if (run?.history?.length) {
+      previous = [
+        { fullRow: true, key: 'sep', className: 'mt-4 border-t-2 border-dashed border-white/30', content: null },
+        ...historyRows(run.history),
+      ];
+    }
   }
+  const spacer = Math.max(0, layout.viewport - layout.gridTop - GRID_HEADER_H - current.length * ROW_H - BOTTOM_GAP);
+  const rows = current.length
+    ? [{ fullRow: true, key: 'spacer', style: { height: spacer }, content: null }, ...current, ...previous]
+    : [];
 
-  const rowKey = (g) => (g.isFound ? `found-${g.id}` : g.isBase ? `base-${g.id}-${run?.level}` : `g-${g.id}`);
+  const rowKey = (g) => g.key;
   const cellProps = (g, c) => {
-    if (levelUp?.fading && !g.isFound) return { className: 'endless-fade-out' };
+    if (g.dim) return { className: 'opacity-40' };
+    if (levelUp?.fading && !g.isFound) return { className: 'opacity-40 transition-opacity duration-500' };
     if (g.isBase && flipLevel === run?.level) {
       return { className: 'tile-flip-intro', style: { animationDelay: `${c * 45}ms` } };
     }
@@ -505,6 +600,7 @@ export default function InfiniteMode() {
     const shownLives = levelUp ? Math.min(run.max_lives, run.lives + 1) : run.lives;
     body = (
       <div className="flex w-full flex-col items-center gap-3">
+        <div ref={topRef} className="flex w-full flex-col items-center gap-3">
         {starterPhase ? (
           <div className="flex max-w-md flex-col items-center gap-1 text-center endless-pop">
             <span className="font-title font-extrabold text-xl text-white">Choisis ton starter</span>
@@ -536,12 +632,13 @@ export default function InfiniteMode() {
           <CubeurSearch excludeIds={run.exclude_ids ?? []} disabled={busy || Boolean(levelUp)} onPick={guess} />
         </div>
         {error && <p className="font-body text-xs font-bold text-white">{error}</p>}
+        </div>
 
-        {rows.length > 0 && (
-          <div className="w-full px-1 md:px-5">
+        <div ref={gridRef} className="w-full px-1 md:px-5">
+          {rows.length > 0 && (
             <WordleGrid columns={columns} guesses={rows} rowKey={rowKey} cellProps={cellProps} />
-          </div>
-        )}
+          )}
+        </div>
       </div>
     );
   } else {

@@ -39,8 +39,19 @@ def _name(cubeur):
     return f"{cubeur.first_name} {cubeur.last_name}"
 
 
-def _row(cubeur, target):
-    return {"id": cubeur.id, "name": _name(cubeur), "comparison": cubeur_comparison(cubeur, target)}
+def _row(cubeur, target, kind="guess"):
+    """kind : base (ligne de départ) | guess (mauvaise proposition) | found (cubeur trouvé)."""
+    return {"id": cubeur.id, "name": _name(cubeur), "kind": kind, "comparison": cubeur_comparison(cubeur, target)}
+
+
+def _used_ids(run):
+    """Cubeurs qui ne peuvent plus être proposés : starter, départ, propositions du niveau, anciens cubeurs trouvés."""
+    ids = set(run.guesses) | set(run.targets[:-1])
+    if run.starter_id:
+        ids.add(run.starter_id)
+    if run.base_id:
+        ids.add(run.base_id)
+    return ids
 
 
 def _cubeur_card(cubeur):
@@ -57,26 +68,35 @@ def serialize_run(run):
         "found_count": run.found_count,
         "errors_total": run.errors_total,
         "awaiting_starter": run.awaiting_starter,
+        "history": run.history,
     }
 
     if run.status == EndlessRun.STATUS_ACTIVE:
         target = run.target
         guessed = {c.id: c for c in Cubeur.objects.filter(id__in=run.guesses)}
         data.update({
-            "base": _row(run.base, target) if run.base else None,
-            "guesses": [_row(guessed[gid], target) for gid in run.guesses if gid in guessed],
-            "hint": endless_hint(run),
-            # pour l'autocomplete : déjà proposés + anciens cubeurs trouvés (jamais le cubeur en cours !)
-            "exclude_ids": run.targets[:-1] + run.guesses,
+            "base": _row(run.base, target, "base") if run.base and target else None,
+            "guesses": [_row(guessed[gid], target) for gid in run.guesses if gid in guessed] if target else [],
+            "hint": endless_hint(run) if target else "",
+            # pour l'autocomplete (jamais le cubeur en cours !)
+            "exclude_ids": sorted(_used_ids(run)),
         })
     else:
-        found_ids = run.targets[:run.found_count]
-        found = {c.id: c for c in Cubeur.objects.filter(id__in=found_ids)}
         data.update({
-            "answer": _cubeur_card(run.target),
-            "chain": [_name(found[cid]) for cid in found_ids if cid in found],
+            "answer": _cubeur_card(run.target) if run.target else None,
+            # « Antoine Bertrand (2) » : essais = mauvaises propositions + la bonne
+            "chain": [{"name": lvl["target"]["name"], "attempts": lvl["attempts"]} for lvl in run.history],
             "ended_at": run.ended_at,
         })
+        if run.target:
+            # niveau perdu, pour « afficher la partie »
+            guessed = {c.id: c for c in Cubeur.objects.filter(id__in=run.guesses)}
+            data["last_level"] = {
+                "level": run.level,
+                "target": {"id": run.target.id, "name": _name(run.target)},
+                "rows": ([_row(run.base, run.target, "base")] if run.base else [])
+                + [_row(guessed[gid], run.target) for gid in run.guesses if gid in guessed],
+            }
     return data
 
 
@@ -139,13 +159,8 @@ def endless_start(request):
             user=request.user, status=EndlessRun.STATUS_ACTIVE,
         ).update(status=EndlessRun.STATUS_ABANDONED, ended_at=now)
 
-        target = endless.pick_target(level=1)
-        if target is None:
-            return Response({"error": "Aucun cubeur disponible."}, status=503)
-
-        run = EndlessRun.objects.create(
-            user=request.user, lives=endless.MAX_LIVES, target=target, targets=[target.id],
-        )
+        # Le cubeur à trouver n'est tiré qu'après le starter (pas de coup de bol possible)
+        run = EndlessRun.objects.create(user=request.user, lives=endless.MAX_LIVES)
         player.save(update_fields=["tokens", "tokens_refreshed_at"])
 
     return Response({**_tokens_payload(player), "run": serialize_run(run)}, status=201)
@@ -170,20 +185,46 @@ def endless_guess(request):
         if run is None:
             return Response({"error": "Aucune partie en cours."}, status=404)
 
-        already = {run.base_id, *run.guesses, *run.targets[:-1]}
-        if guessed.id in already:
+        if guessed.id in _used_ids(run):
             return Response({"error": "Ce cubeur a déjà été proposé."}, status=400)
 
-        target = run.target
-        guess_row = _row(guessed, target)
-        payload = {"correct": guessed.id == target.id, "guess": guess_row}
+        if run.awaiting_starter:
+            # Starter : gratuit, il devient la ligne de départ du niveau 1 ;
+            # le cubeur à trouver est tiré maintenant, sans jamais pouvoir être le starter.
+            target = endless.pick_target(level=1, exclude_ids=[guessed.id])
+            if target is None:
+                return Response({"error": "Aucun cubeur disponible."}, status=503)
+            run.starter = guessed
+            run.base = guessed
+            run.target = target
+            run.targets = [target.id]
+            run.save()
+            return Response({"correct": False, "starter": True, "run": serialize_run(run)})
 
-        if guessed.id == target.id:
+        target = run.target
+        correct = guessed.id == target.id
+        guess_row = _row(guessed, target, "found" if correct else "guess")
+        payload = {"correct": correct, "guess": guess_row}
+
+        if correct:
+            # Niveau terminé : on l'archive avec ses cases (pour réafficher la partie)
+            previous = {c.id: c for c in Cubeur.objects.filter(id__in=run.guesses)}
+            rows = ([_row(run.base, target, "base")] if run.base else []) \
+                + [_row(previous[gid], target) for gid in run.guesses if gid in previous] \
+                + [guess_row]
+            run.history = run.history + [{
+                "level": run.level,
+                "target": {"id": target.id, "name": _name(target)},
+                "attempts": len(run.guesses) + 1,
+                "rows": rows,
+            }]
+
             run.found_count += 1
             run.lives = min(endless.MAX_LIVES, run.lives + 1)
             run.base = target
             run.guesses = []
-            next_target = endless.pick_target(level=run.level, exclude_ids=run.targets)
+            exclude = set(run.targets) | ({run.starter_id} if run.starter_id else set())
+            next_target = endless.pick_target(level=run.level, exclude_ids=exclude)
             if next_target is None:  # plus aucun cubeur à tirer : partie terminée, invaincue
                 run.status = EndlessRun.STATUS_LOST
                 run.ended_at = timezone.now()
@@ -191,11 +232,6 @@ def endless_guess(request):
                 run.target = next_target
                 run.targets = run.targets + [next_target.id]
             payload["found"] = _cubeur_card(target)
-        elif run.awaiting_starter:
-            # Starter : 1re proposition de la partie, gratuite. Ratée, elle devient
-            # la ligne de départ du niveau 1 (comme un cubeur trouvé aux niveaux suivants).
-            run.base = guessed
-            payload["starter"] = True
         else:
             run.lives -= 1
             run.errors_total += 1

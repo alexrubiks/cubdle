@@ -289,10 +289,15 @@ class EndlessRun(models.Model):
     found_count = models.PositiveIntegerField(default=0)   # = score de la partie
     errors_total = models.PositiveIntegerField(default=0)  # départage du classement
 
-    target = models.ForeignKey(Cubeur, on_delete=models.PROTECT, related_name="+")
+    # Cubeur à deviner : tiré seulement après le starter (vide tant qu'il n'est pas donné)
+    target = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    starter = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     base = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     guesses = models.JSONField(default=list)   # ids des mauvaises propositions du niveau en cours
     targets = models.JSONField(default=list)   # ids de tous les cubeurs tirés, dans l'ordre (dernier = en cours)
+    # Niveaux terminés : [{level, target: {id, name}, attempts, rows: [{id, name, kind, comparison}]}]
+    # (cases déjà calculées pour réafficher la partie sans tout recalculer)
+    history = models.JSONField(default=list)
 
     started_at = models.DateTimeField(auto_now_add=True)
     ended_at = models.DateTimeField(null=True, blank=True)
@@ -307,7 +312,7 @@ class EndlessRun(models.Model):
     @property
     def awaiting_starter(self):
         """Partie qui attend son starter : la toute 1re proposition, gratuite."""
-        return self.status == self.STATUS_ACTIVE and self.found_count == 0 and self.base_id is None and not self.guesses
+        return self.status == self.STATUS_ACTIVE and self.target_id is None
 
     def __str__(self):
         return f"{self.user} — {self.found_count} trouvé(s) ({self.status})"
