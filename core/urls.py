@@ -1,5 +1,5 @@
 from django.urls import path
-from core import views
+from core import views, endless_views
 
 urlpatterns = [
     path("auth/me/", views.me),
@@ -32,4 +32,10 @@ urlpatterns = [
     path('cubeurs/search/', views.cubeur_search),
     path('competitions/search/', views.competition_search),
     path('nr/search/', views.nr_search),
+
+    # Mode illimité (nom de code : endless)
+    path('endless/', endless_views.endless_state),
+    path('endless/start/', endless_views.endless_start),
+    path('endless/guess/', endless_views.endless_guess),
+    path('endless/leaderboard/', endless_views.endless_leaderboard),
 ]

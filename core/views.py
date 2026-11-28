@@ -394,16 +394,8 @@ def guess_cubeur(request):
     if correct:
         set_done(request, "cubeur_done")
 
-    comparison = {
-        "gender": _compare_categorical(guessed.gender, target.gender),
-        "wca_year": _compare_numeric(guessed.wca_year, target.wca_year, threshold=1),
-        "competition_count": _compare_numeric(guessed.competition_count, target.competition_count),
-        "gold_count": _compare_numeric(guessed.gold_count, target.gold_count),
-        "silver_count": _compare_numeric(guessed.silver_count, target.silver_count),
-        "bronze_count": _compare_numeric(guessed.bronze_count, target.bronze_count),
-        "rankings": _compare_rankings(guessed, target),
-    }
-    
+    comparison = cubeur_comparison(guessed, target)
+
     return Response({
         "correct": correct,
         "guessed_name": f"{guessed.first_name} {guessed.last_name}",
@@ -415,6 +407,19 @@ def guess_cubeur(request):
             every=5,
         ),
     })
+
+def cubeur_comparison(guessed, target):
+    """Cases de « Devine le cubeur » (jeu du jour et mode illimité)."""
+    return {
+        "gender": _compare_categorical(guessed.gender, target.gender),
+        "wca_year": _compare_numeric(guessed.wca_year, target.wca_year, threshold=1),
+        "competition_count": _compare_numeric(guessed.competition_count, target.competition_count),
+        "gold_count": _compare_numeric(guessed.gold_count, target.gold_count),
+        "silver_count": _compare_numeric(guessed.silver_count, target.silver_count),
+        "bronze_count": _compare_numeric(guessed.bronze_count, target.bronze_count),
+        "rankings": _compare_rankings(guessed, target),
+    }
+
 
 def _compare_categorical(guessed_value, target_value):
     return {

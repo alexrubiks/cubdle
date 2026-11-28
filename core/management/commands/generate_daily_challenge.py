@@ -5,27 +5,13 @@ import math
 import random
 import requests
 from bs4 import BeautifulSoup
+from core.cubeur_weight import cubeur_weight
 from core.models import DailyChallenge, Cubeur, Competition, CubeurRanking, Event, ChampionshipResult, NationalRecord
 
-EVENT_GROUPS = {
-    "blind": ["333bf", "444bf", "555bf", "333mbf"],
-    "big": ["555", "666", "777"],
-    "333": ["333"],
-    "222": ["222"],
-    "444": ["444"],
-    "oh": ["333oh"],
-    "fm": ["333fm"],
-    "clock": ["clock"],
-    "minx": ["minx"],
-    "pyram": ["pyram"],
-    "skewb": ["skewb"],
-    "sq1": ["sq1"],
-}
 CUTOFF = paris_today() - timedelta(days=50)
 SINGLE_ONLY_EVENTS = {"333bf", "444bf", "555bf", "333mbf"}
 LOCATION_PROXIMITY_KM = 5
 LOCATION_CITY_CUTOFF_DAYS = 50
-CUBEUR_WEIGHT_EXPONENT = 2.0  # ajuste ce curseur pour contrôler l'écart top vs reste
 
 def _get_ranking_result_type(event_slug):
     return "single" if event_slug in SINGLE_ONLY_EVENTS else "average"
@@ -312,23 +298,7 @@ class Command(BaseCommand):
         return comp, Event.objects.get(id=event_id)
 
     def _cubeur_weight(self, cubeur):
-        rankings = CubeurRanking.objects.filter(cubeur=cubeur, national_rank__isnull=False)
-        rankings_by_event = {r.event.slug: r.national_rank for r in rankings}
-
-        group_scores = []
-        for group, events in EVENT_GROUPS.items():
-            group_ranks = [rankings_by_event[e] for e in events if e in rankings_by_event]
-            if group_ranks:
-                best_rank = min(group_ranks)
-                group_scores.append(100 * (0.965 ** (best_rank - 1)))
-
-        if not group_scores:
-            return 1
-
-        group_scores.sort(reverse=True)
-        score = sum(s * (0.5 ** i) for i, s in enumerate(group_scores))
-
-        return max(score, 1) ** CUBEUR_WEIGHT_EXPONENT
+        return cubeur_weight(cubeur)
 
     def _competition_weight(self, competition):
         age_days = (paris_today() - competition.date_from).days

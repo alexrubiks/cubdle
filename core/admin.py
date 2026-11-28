@@ -6,6 +6,7 @@ from .models import (
     CubeurNationalityException,
     DailyChallenge,
     NationalRecord,
+    EndlessPlayer, EndlessRun,
 )
 
 @admin.register(User)
@@ -138,3 +139,17 @@ class NationalRecordAdmin(admin.ModelAdmin):
     list_filter = ("event_id", "record_type", "record_tag")
     search_fields = ("name", "wca_id", "competition_name", "competition_id")
     date_hierarchy = "date"
+
+
+@admin.register(EndlessPlayer)
+class EndlessPlayerAdmin(admin.ModelAdmin):
+    list_display = ("user", "tokens", "tokens_refreshed_at")
+    search_fields = ("user__pseudo", "user__wca_id")
+
+
+@admin.register(EndlessRun)
+class EndlessRunAdmin(admin.ModelAdmin):
+    list_display = ("user", "status", "found_count", "errors_total", "lives", "started_at", "ended_at")
+    list_filter = ("status",)
+    search_fields = ("user__pseudo", "user__wca_id")
+    raw_id_fields = ("target", "base")

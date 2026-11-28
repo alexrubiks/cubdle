@@ -251,3 +251,58 @@ class NationalRecord(models.Model):
             .aggregate(models.Min("value"))["value__min"]
         )
         return self.value == best
+
+
+################################################################################
+#####  MODE ILLIMITÉ (nom de code : endless)  ##################################
+################################################################################
+
+class EndlessPlayer(models.Model):
+    """Jetons de partie du mode illimité (recalculés à la volée, cf. core/endless.py)."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="endless")
+    tokens = models.PositiveSmallIntegerField(default=3)
+    # Point de départ de la recharge en cours (ignoré quand les jetons sont au max)
+    tokens_refreshed_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.user} : {self.tokens} jeton(s)"
+
+
+class EndlessRun(models.Model):
+    """
+    Une partie du mode illimité : une suite de cubeurs à deviner.
+    Le cubeur trouvé devient la « ligne de départ » (base) du niveau suivant.
+    """
+    STATUS_ACTIVE = "active"
+    STATUS_LOST = "lost"
+    STATUS_ABANDONED = "abandoned"
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, "En cours"),
+        (STATUS_LOST, "Perdue"),
+        (STATUS_ABANDONED, "Abandonnée"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="endless_runs")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
+
+    lives = models.PositiveSmallIntegerField()
+    found_count = models.PositiveIntegerField(default=0)   # = score de la partie
+    errors_total = models.PositiveIntegerField(default=0)  # départage du classement
+
+    target = models.ForeignKey(Cubeur, on_delete=models.PROTECT, related_name="+")
+    base = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    guesses = models.JSONField(default=list)   # ids des mauvaises propositions du niveau en cours
+    targets = models.JSONField(default=list)   # ids de tous les cubeurs tirés, dans l'ordre (dernier = en cours)
+
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "status"])]
+
+    @property
+    def level(self):
+        return self.found_count + 1
+
+    def __str__(self):
+        return f"{self.user} — {self.found_count} trouvé(s) ({self.status})"
