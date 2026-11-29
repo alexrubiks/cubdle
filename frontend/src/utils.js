@@ -158,3 +158,12 @@ export function formatRecordValue(value, eventId, recordType) {
   }
   return formatRankingScore(value, eventId);
 }
+
+/**
+ * Dans une liste de suggestions, `item` a-t-il un homonyme ? (on n'affiche alors
+ * l'ID WCA que pour ces cas-là : il donne sinon trop d'indices, comme l'année de début)
+ */
+export function isHomonym(list, item, nameOf = (c) => `${c.first_name} ${c.last_name}`) {
+  const name = nameOf(item).toLowerCase();
+  return list.filter((x) => nameOf(x).toLowerCase() === name).length > 1;
+}

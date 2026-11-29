@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { API_URLS, formatRecordValue } from '../utils';
+import { API_URLS, formatRecordValue, isHomonym } from '../utils';
 import { formatDateFr } from '../utils/dates';
 import VictoryCard from '../components/ui/VictoryCard';
 import CubdleLogo from '../components/ui/CubdleLogo';
@@ -351,7 +351,10 @@ export default function GuessNR() {
                         ${i === selectedIndex ? 'bg-cubdle-yellow/40' : 'hover:bg-cubdle-yellow/20'}`}
                     >
                       <span className="font-body text-sm font-medium flex-1 text-black">{p.name}</span>
-                      <span className="font-body text-xs text-black/40">{p.wca_id}</span>
+                      {/* WCA ID : seulement pour distinguer des homonymes */}
+                      {isHomonym(results, p, (x) => x.name) && (
+                        <span className="font-body text-xs text-black/40">{p.wca_id}</span>
+                      )}
                     </li>
                   ))}
                 </ul>

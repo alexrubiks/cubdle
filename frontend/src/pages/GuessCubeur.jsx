@@ -4,7 +4,7 @@ import SkipHint from '../components/ui/SkipHint';
 import { skippedTotal, HINT_INTERVAL as SKIP_INTERVAL } from '../utils/skips';
 import { isLaunched } from '../utils/dates';
 import { Link } from 'react-router-dom';
-import { API_URLS } from '../utils';
+import { API_URLS, isHomonym } from '../utils';
 import WordleGrid from '../components/ui/WordleGrid';
 import { cubeurColumns } from '../components/games/cubeurColumns';
 import VictoryCard from '../components/ui/VictoryCard';
@@ -355,13 +355,10 @@ function GuessCubeur() {
                         {c.first_name} {c.last_name}
                       </span>
 
-                      {/* WCA ID : pour distinguer les homonymes */}
-
-                      <span className="font-body text-xs text-black/40">
-
-                        {c.wca_id}
-
-                      </span>
+                      {/* WCA ID : seulement pour distinguer des homonymes (sinon, ça donne trop d'indices) */}
+                      {isHomonym(results, c) && (
+                        <span className="font-body text-xs text-black/40">{c.wca_id}</span>
+                      )}
                     </li>
                   ))}
                 </ul>

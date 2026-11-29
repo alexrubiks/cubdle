@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Infinity as InfinityIcon, Trophy, RotateCcw, Play, LogIn, ArrowLeft, Eye, EyeOff } from 'lucide-react';
-import { API_URLS } from '../utils';
+import { API_URLS, isHomonym } from '../utils';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import WordleGrid from '../components/ui/WordleGrid';
 import ActionButtons from '../components/ui/ActionButtons';
@@ -202,7 +202,8 @@ function CubeurSearch({ excludeIds, blocked, onPick, onFocus }) {
               className={`flex items-center gap-3 px-4 py-2 cursor-pointer border-b border-black/10 last:border-b-0 transition-colors ${i === selectedIndex ? 'bg-cubdle-yellow/40' : 'hover:bg-cubdle-yellow/20'}`}
             >
               <span className="font-body text-sm font-medium flex-1 text-black">{c.first_name} {c.last_name}</span>
-              <span className="font-body text-xs text-black/40">{c.wca_id}</span>
+              {/* WCA ID : seulement pour distinguer des homonymes */}
+              {isHomonym(visible, c) && <span className="font-body text-xs text-black/40">{c.wca_id}</span>}
             </li>
           ))}
         </ul>

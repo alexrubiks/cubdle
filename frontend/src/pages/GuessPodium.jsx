@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { isLaunched } from '../utils/dates';
-import { API_URLS } from '../utils';
+import { API_URLS, isHomonym } from '../utils';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import VictoryCard from '../components/ui/VictoryCard';
 import { formatRecordValue } from '../utils';
@@ -527,13 +527,10 @@ function GuessPodium() {
                         {c.first_name} {c.last_name}
                       </span>
 
-                      {/* WCA ID : pour distinguer les homonymes */}
-
-                      <span className="font-body text-xs text-black/40">
-
-                        {c.wca_id}
-
-                      </span>
+                      {/* WCA ID : seulement pour distinguer des homonymes (sinon, ça donne trop d'indices) */}
+                      {isHomonym(results, c) && (
+                        <span className="font-body text-xs text-black/40">{c.wca_id}</span>
+                      )}
                     </li>
                   ))}
                 </ul>
