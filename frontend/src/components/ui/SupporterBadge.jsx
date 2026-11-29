@@ -6,7 +6,7 @@ import { Heart } from 'lucide-react';
  * Icône dessinée, pas un caractère : impossible à imiter dans un pseudo.
  * Même comportement que la couronne : un tap affiche la bulle 2 s.
  */
-export default function SupporterBadge({ size = 14 }) {
+export default function SupporterBadge({ size = 22 }) {
   const [open, setOpen] = useState(false);
   const timer = useRef(null);
   const label = 'A soutenu Cubdle';
@@ -23,9 +23,9 @@ export default function SupporterBadge({ size = 14 }) {
         }}
         aria-label={label}
         title={label}
-        className="leading-none transition-transform hover:scale-110"
+        className="block leading-none transition-transform hover:scale-110"
       >
-        <Heart size={size} strokeWidth={2.5} className="text-black fill-cubdle-red" />
+        <Heart size={size} strokeWidth={2.5} className="text-black fill-cubdle-red max-[425px]:h-[18px] max-[425px]:w-[18px]" />
       </button>
       {open && (
         <span className="absolute left-[calc(100%+6px)] top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-lg bg-black px-2 py-1 font-body text-[0.6875rem] font-bold text-white">

@@ -254,7 +254,7 @@ function CrownBadge() {
         }}
         aria-label="Gagnant de la semaine dernière"
         title="Gagnant de la semaine dernière"
-        className="leading-none transition-transform hover:scale-110"
+        className="block text-[1.375rem] leading-none transition-transform hover:scale-110 max-[425px]:text-[1.125rem]"
       >
         👑
       </button>
@@ -286,7 +286,7 @@ function Row({ rank, pseudo, right, sub, isMe, faded, crowned, supporter }) {
           <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
             {crowned && <CrownBadge />}
             {supporter && <SupporterBadge />}
-            <span className="truncate">{pseudo}</span>
+            <span className="truncate leading-none pt-[3px] max-[425px]:pt-px">{pseudo}</span>
           </span>
           {sub && (typeof sub === "string"
             ? <span className="text-xs text-black/50 truncate max-[425px]:text-[0.625rem]">{sub}</span>
