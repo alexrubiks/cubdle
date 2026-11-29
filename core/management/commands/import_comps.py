@@ -14,8 +14,20 @@ MONTHS_FR = {
 class Command(BaseCommand):
     help = "Importe toutes les compétitions WCA FR"
 
-    def handle(self, *args, **kwargs):
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--refresh",
+            action="store_true",
+            help="Met aussi à jour les compétitions déjà en base (sans toucher au nombre de compétiteurs)",
+        )
+
+    def handle(self, *args, **options):
         self.events = {e.slug: e for e in Event.objects.all()}
+        # Une compétition n'est importée qu'une semaine après son début : ses données sont
+        # alors définitives. Par défaut, on n'importe donc que les nouvelles.
+        self.refresh = options["refresh"]
+        self.known = set(Competition.objects.values_list("wca_id", flat=True))
+        self.created = 0
 
         self.stdout.write("Récupération des compétitions FR...")
         response = requests.get(
@@ -41,6 +53,7 @@ class Command(BaseCommand):
         self.stdout.write("")
 
         self.stdout.write(f"{skipped_cancelled} compétitions annulées ignorées.")
+        self.stdout.write(f"{self.created} nouvelle(s) compétition(s) importée(s).")
         self.stdout.write(self.style.SUCCESS("Import terminé !"))
 
     def _import_competition(self, comp):
@@ -55,27 +68,34 @@ class Command(BaseCommand):
         if parsed_date_from > cutoff:
             return True
 
+        if comp["id"] in self.known and not self.refresh:
+            return True  # déjà importée, rien ne change
+
         month_str, year_str = self._format_month_year(date_from_str, date_till_str)
 
         organizers = [o["name"] for o in comp["organisers"]]
         delegates = [d["name"] for d in comp["wcaDelegates"]]
         coords = comp["venue"]["coordinates"]
 
-        competition, _ = Competition.objects.update_or_create(
+        # participant_count : -1 seulement à la création (scrape_missing_data le remplit ensuite) ;
+        # on ne l'écrase jamais pour une compétition déjà connue.
+        fields = {
+            "name": comp["name"].strip(),
+            "date_from": parsed_date_from,
+            "month": month_str,
+            "year": year_str,
+            "day_count": comp["date"]["numberOfDays"],
+            "latitude": coords["latitude"],
+            "longitude": coords["longitude"],
+            "organizers": organizers,
+            "delegates": delegates,
+            "is_championship": self._is_championship(comp["id"]),
+        }
+        # create_defaults remplace defaults à la création : on y remet tous les champs
+        competition, created = Competition.objects.update_or_create(
             wca_id=comp["id"],
-            defaults={
-                "name": comp["name"].strip(),
-                "date_from": parsed_date_from,
-                "month": month_str,
-                "year": year_str,
-                "day_count": comp["date"]["numberOfDays"],
-                "latitude": coords["latitude"],
-                "longitude": coords["longitude"],
-                "organizers": organizers,
-                "delegates": delegates,
-                "participant_count": -1,
-                "is_championship": self._is_championship(comp["id"]),
-            }
+            defaults=fields,
+            create_defaults={**fields, "participant_count": -1},
         )
 
         event_objects = [
@@ -84,6 +104,8 @@ class Command(BaseCommand):
             if slug in self.events
         ]
         competition.events.set(event_objects)
+        if created:
+            self.created += 1
 
         return True
 
