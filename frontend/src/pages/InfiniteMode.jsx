@@ -57,7 +57,8 @@ const columns = cubeurColumns.map((col) =>
 // Hauteurs fixes de la grille (RubikCell h-12 + gap-y-1) pour placer le départ en bas de l'écran
 const ROW_H = 52;
 const GRID_HEADER_H = 56;
-const BOTTOM_GAP = 16;
+// Marge sous le départ (au-dessus du clavier) : ajustée sur téléphone, ~1/3 de case de moins qu'au départ
+const BOTTOM_GAP = 8;
 
 /** Lignes d'un niveau, empilées vers le haut : cubeur trouvé, propositions (récente en haut), départ en bas. */
 function stackRows(rows, level, prefix) {
@@ -606,7 +607,7 @@ export default function InfiniteMode() {
       ];
     }
   }
-  const spacer = Math.max(0, layout.viewport - layout.offset - GRID_HEADER_H - current.length * ROW_H - BOTTOM_GAP - 8);
+  const spacer = Math.max(0, layout.viewport - layout.offset - GRID_HEADER_H - current.length * ROW_H - BOTTOM_GAP);
   const rows = current.length ? [...current, ...previous] : [];
 
   const rowKey = (g) => g.key;
