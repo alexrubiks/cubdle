@@ -99,8 +99,8 @@ export default function AccountModal({ onClose, user, onLogin, onLogout, onUpdat
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="font-bold">{user.pseudo}</span>
                     {user.is_supporter && <SupporterBadge />}
+                    <span className="font-bold">{user.pseudo}</span>
                     <button
                       onClick={() => {
                         setPseudoInput(user.pseudo);

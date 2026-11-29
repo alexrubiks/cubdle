@@ -285,8 +285,8 @@ function Row({ rank, pseudo, right, sub, isMe, faded, crowned, supporter }) {
         <div className="flex flex-col min-w-0">
           <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
             {crowned && <CrownBadge />}
-            <span className="truncate">{pseudo}</span>
             {supporter && <SupporterBadge />}
+            <span className="truncate">{pseudo}</span>
           </span>
           {sub && (typeof sub === "string"
             ? <span className="text-xs text-black/50 truncate max-[425px]:text-[0.625rem]">{sub}</span>

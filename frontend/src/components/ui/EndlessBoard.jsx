@@ -48,8 +48,8 @@ export default function EndlessBoard({ limit = null, compact = false }) {
             <span className="font-title font-extrabold w-6 text-center shrink-0 max-[425px]:text-xs">{row.rank}</span>
             <div className="flex flex-col min-w-0">
               <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
-                <span className="truncate">{row.pseudo}</span>
                 {row.is_supporter && <SupporterBadge />}
+                <span className="truncate">{row.pseudo}</span>
               </span>
               {!compact && (
                 <span className="text-xs text-black/50 max-[425px]:text-[0.625rem]">{plural(row.errors_total, 'erreur')}</span>

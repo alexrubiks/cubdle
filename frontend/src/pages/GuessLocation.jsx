@@ -238,8 +238,8 @@ function GuessLocation() {
           }}
         >
           <span className="inline-flex items-center gap-1">
-            {popup.pseudo}
             {popup.supporter && <Heart size={12} strokeWidth={2.5} className="text-white fill-cubdle-red" aria-label="A soutenu Cubdle" />}
+            {popup.pseudo}
           </span>
         </div>
       )}

@@ -220,8 +220,8 @@ export default function LeaderboardModalLegacy({
                   </span>
 
                   <span className="flex items-center gap-1 font-bold max-[425px]:text-xs">
-                    {entry.pseudo}
                     {entry.is_supporter && <SupporterBadge />}
+                    {entry.pseudo}
                   </span>
                 </div>
 
