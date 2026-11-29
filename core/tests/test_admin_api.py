@@ -93,3 +93,15 @@ class AdminApiTests(TestCase):
         self.assertEqual((self.bob.is_supporter, self.bob.pseudo), (True, "Bobby"))
         r = client.patch(f"/api/admin/users/{self.bob.id}/", {"pseudo": "Bob ❤️"}, format="json")
         self.assertEqual(r.status_code, 400)
+
+    def test_give_back_endless_tokens(self):
+        from core.models import EndlessPlayer
+        client = self.client_for(self.admin)
+        EndlessPlayer.objects.create(user=self.bob, tokens=0, tokens_refreshed_at=datetime.now(dt_timezone.utc))
+        self.assertEqual(next(r for r in client.get("/api/admin/users/").data if r["pseudo"] == "Bob")["endless_tokens"], 0)
+        r = client.patch(f"/api/admin/users/{self.bob.id}/", {"endless_tokens": 3}, format="json")
+        self.assertEqual(r.data["endless_tokens"], 3)
+        self.assertEqual(EndlessPlayer.objects.get(user=self.bob).tokens, 3)
+        # un joueur qui n'a jamais joué au mode infini a ses 3 jetons
+        self.assertEqual(client.get(f"/api/admin/users/?q=MART").data[0]["endless_tokens"], 3)
+        self.assertEqual(client.patch(f"/api/admin/users/{self.bob.id}/", {"endless_tokens": 9}, format="json").status_code, 400)

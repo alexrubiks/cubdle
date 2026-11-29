@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Heart, Pencil, Check, X, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Heart, Pencil, Check, X, Search, RotateCcw } from 'lucide-react';
+import { Coins } from '../components/ui/TokenStack';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import NotFound from './NotFound';
 import { GAMES } from '../utils/games';
@@ -295,6 +296,17 @@ function PlayerRow({ user, onChange }) {
         </span>
         {error && <span className="font-body text-xs font-bold text-red-600">{error}</span>}
       </div>
+
+      {/* Jetons du mode infini : un clic les remet au maximum */}
+      <button
+        onClick={() => save({ endless_tokens: user.endless_max_tokens })}
+        disabled={saving || user.endless_tokens >= user.endless_max_tokens}
+        title={user.endless_tokens >= user.endless_max_tokens ? 'Jetons au maximum' : 'Remettre les jetons du mode infini au maximum'}
+        className="flex shrink-0 items-center gap-1.5 rounded-full border-2 border-black bg-white px-2 py-1 transition-transform hover:scale-105 disabled:cursor-default disabled:border-black/20 disabled:hover:scale-100"
+      >
+        <Coins tokens={user.endless_tokens} max={user.endless_max_tokens} size="sm" />
+        {user.endless_tokens < user.endless_max_tokens && <RotateCcw size={14} strokeWidth={3} />}
+      </button>
     </div>
   );
 }
@@ -315,7 +327,7 @@ function PlayersTab({ onNotFound }) {
     return () => { cancelled = true; clearTimeout(id); };
   }, [query, onNotFound]);
 
-  const replace = (updated) => setUsers((list) => list.map((u) => (u.id === updated.id ? { ...u, ...updated, days_played: u.days_played, last_played: u.last_played, endless_best_level: u.endless_best_level } : u)));
+  const replace = (updated) => setUsers((list) => list.map((u) => (u.id === updated.id ? { ...u, is_supporter: updated.is_supporter, pseudo: updated.pseudo, endless_tokens: updated.endless_tokens } : u)));
   const supporters = users?.filter((u) => u.is_supporter).length ?? 0;
 
   return (

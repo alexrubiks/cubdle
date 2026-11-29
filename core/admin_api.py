@@ -13,12 +13,14 @@ from functools import wraps
 from django.conf import settings
 from django.db.models import Count, Max, Min
 from django.http import Http404
+from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from core.dates import ARCHIVE_START, LAUNCH_DATE, parse_date, today as paris_today
 from core.leaderboards import GAME_SORT_ORDER, period_bounds
-from core.models import DailyProgress, EndlessRun, Score, User
+from core.models import DailyProgress, EndlessPlayer, EndlessRun, Score, User
+from core import endless
 from core.endless import counted  # parties du mode infini commencées après le lancement
 from core.pseudo import validate_pseudo
 
@@ -161,7 +163,14 @@ def admin_stats(request):
 #####  JOUEURS  ################################################################
 ################################################################################
 
-def serialize_user(user, played=None, best=None):
+def _tokens(player):
+    """Jetons actuels du mode infini (recharge horaire comprise), sans rien enregistrer."""
+    if player is None:
+        return endless.MAX_TOKENS
+    return endless.refresh_tokens(player).tokens
+
+
+def serialize_user(user, played=None, best=None, player=None):
     return {
         "id": user.id,
         "wca_id": user.wca_id,
@@ -171,6 +180,8 @@ def serialize_user(user, played=None, best=None):
         "days_played": (played or {}).get("days", 0),
         "last_played": (played or {}).get("last"),
         "endless_best_level": best + 1 if best is not None else None,
+        "endless_tokens": _tokens(player),
+        "endless_max_tokens": endless.MAX_TOKENS,
     }
 
 
@@ -189,7 +200,8 @@ def admin_users(request):
     }
     best = dict(counted(EndlessRun.objects.all()).values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
 
-    rows = [serialize_user(u, played.get(u.id), best.get(u.id)) for u in users]
+    players = {p.user_id: p for p in EndlessPlayer.objects.all()}
+    rows = [serialize_user(u, played.get(u.id), best.get(u.id), players.get(u.id)) for u in users]
     # les plus actifs d'abord, puis par pseudo
     rows.sort(key=lambda r: (-(r["days_played"]), r["pseudo"].lower()))
     return Response(rows)
@@ -213,6 +225,19 @@ def admin_user_update(request, pk):
         user.pseudo = pseudo
         fields.append("pseudo")
 
+    player = EndlessPlayer.objects.filter(user=user).first()
+    if "endless_tokens" in request.data:
+        try:
+            tokens = int(request.data["endless_tokens"])
+        except (TypeError, ValueError):
+            return Response({"error": "Nombre de jetons invalide."}, status=400)
+        if not 0 <= tokens <= endless.MAX_TOKENS:
+            return Response({"error": f"Entre 0 et {endless.MAX_TOKENS} jetons."}, status=400)
+        player = endless.get_player(user)
+        player.tokens = tokens
+        player.tokens_refreshed_at = timezone.now()  # la recharge repart de maintenant
+        player.save(update_fields=["tokens", "tokens_refreshed_at"])
+
     if fields:
         user.save(update_fields=fields)
-    return Response(serialize_user(user))
+    return Response(serialize_user(user, player=player))
