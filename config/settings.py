@@ -93,6 +93,8 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 # Comptes WCA ayant accès à la page /admin (séparés par des virgules)
 CUBDLE_ADMIN_WCA_IDS = [w.strip() for w in config('CUBDLE_ADMIN_WCA_IDS', default='2022TREM02').split(',') if w.strip()]
+# Bêta-testeurs : accès anticipé aux nouveautés (mode infini) avant le lancement, sans être admin
+CUBDLE_BETA_WCA_IDS = [w.strip() for w in config('CUBDLE_BETA_WCA_IDS', default='').split(',') if w.strip()]
 
 CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='http://localhost:5173').split(',')
 

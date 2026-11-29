@@ -15,7 +15,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from core import endless
-from core.admin_api import is_admin
+from core.admin_api import has_early_access
 from core.dates import is_launched
 from core.models import Cubeur, EndlessRun
 from core.views import build_hint, cubeur_comparison
@@ -24,8 +24,8 @@ from core.views import build_hint, cubeur_comparison
 def endless_endpoint(view):
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        # Avant le lancement : seulement les admins (accès anticipé pour tester)
-        if not is_launched() and not is_admin(request.user):
+        # Avant le lancement : seulement les admins et les bêta-testeurs (accès anticipé)
+        if not is_launched() and not has_early_access(request.user):
             return Response({"error": "Bientôt disponible."}, status=404)
         if not getattr(request.user, "is_authenticated", False):
             return Response({"error": "Connecte-toi avec ton compte WCA pour jouer."}, status=401)

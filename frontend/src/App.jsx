@@ -150,7 +150,7 @@ export default function App() {
   // Avant le lancement, on attend /auth/me (qui dit si on est admin) avant de rediriger.
   const meLoaded = Boolean(user && 'is_supporter' in user);
   const waitingForMe = Boolean(localStorage.getItem('access_token')) && !meLoaded;
-  const infiniteRoute = isLaunched(today) || user?.is_admin
+  const infiniteRoute = isLaunched(today) || user?.is_admin || user?.early_access
     ? <InfiniteMode />
     : waitingForMe ? null : <Navigate to="/" replace />;
 

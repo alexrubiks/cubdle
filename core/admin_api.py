@@ -32,6 +32,13 @@ def is_admin(user):
     return getattr(user, "is_authenticated", False) and user.wca_id in settings.CUBDLE_ADMIN_WCA_IDS
 
 
+def has_early_access(user):
+    """Accès anticipé aux nouveautés avant le lancement : admins et bêta-testeurs."""
+    return is_admin(user) or (
+        getattr(user, "is_authenticated", False) and user.wca_id in settings.CUBDLE_BETA_WCA_IDS
+    )
+
+
 def admin_only(view):
     @wraps(view)
     def wrapper(request, *args, **kwargs):

@@ -116,6 +116,16 @@ class EndlessApiTests(TestCase):
         with patch("core.endless_views.is_launched", return_value=False):
             self.assertEqual(self.client_for(self.alice).get("/api/endless/").status_code, 404)
 
+    @override_settings(CUBDLE_ADMIN_WCA_IDS=[], CUBDLE_BETA_WCA_IDS=["2009DURA01"])
+    def test_beta_testers_can_play_before_launch(self):
+        with patch("core.endless_views.is_launched", return_value=False):
+            self.assertEqual(self.client_for(self.bob).get("/api/endless/").status_code, 200)
+            self.assertEqual(self.client_for(self.alice).get("/api/endless/").status_code, 404)
+        me = self.client_for(self.bob).get("/api/auth/me/").data
+        self.assertTrue(me["early_access"])
+        self.assertNotIn("is_admin", me)
+        self.assertEqual(self.client_for(self.bob).get("/api/admin/stats/").status_code, 404)  # pas admin
+
     @override_settings(CUBDLE_ADMIN_WCA_IDS=["2008MART01"])
     def test_admins_can_play_before_launch(self):
         with patch("core.endless_views.is_launched", return_value=False):
