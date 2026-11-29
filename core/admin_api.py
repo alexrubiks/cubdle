@@ -19,6 +19,7 @@ from rest_framework.response import Response
 from core.dates import ARCHIVE_START, LAUNCH_DATE, parse_date, today as paris_today
 from core.leaderboards import GAME_SORT_ORDER, period_bounds
 from core.models import DailyProgress, EndlessRun, Score, User
+from core.endless import counted  # parties du mode infini commencées après le lancement
 from core.pseudo import validate_pseudo
 
 GAMES = list(GAME_SORT_ORDER)  # cubeur, compet, ranking, podium, nr, location
@@ -102,7 +103,7 @@ def compute_stats(period, day):
             "abandoned": abandoned[slug],
         })
 
-    runs = EndlessRun.objects.filter(started_at__date__gte=start, started_at__date__lte=end)
+    runs = counted(EndlessRun.objects.filter(started_at__date__gte=start, started_at__date__lte=end))
     best = runs.aggregate(best=Max("found_count"))["best"]
 
     return {
@@ -186,7 +187,7 @@ def admin_users(request):
         for row in Score.objects.filter(date__gte=ARCHIVE_START).values("user_id")
         .annotate(days=Count("date", distinct=True), last=Max("date"))
     }
-    best = dict(EndlessRun.objects.values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
+    best = dict(counted(EndlessRun.objects.all()).values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
 
     rows = [serialize_user(u, played.get(u.id), best.get(u.id)) for u in users]
     # les plus actifs d'abord, puis par pseudo

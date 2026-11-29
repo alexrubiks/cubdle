@@ -15,6 +15,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from core import endless
+from core.admin_api import is_admin
 from core.dates import is_launched
 from core.models import Cubeur, EndlessRun
 from core.views import build_hint, cubeur_comparison
@@ -23,7 +24,8 @@ from core.views import build_hint, cubeur_comparison
 def endless_endpoint(view):
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        if not is_launched():
+        # Avant le lancement : seulement les admins (accès anticipé pour tester)
+        if not is_launched() and not is_admin(request.user):
             return Response({"error": "Bientôt disponible."}, status=404)
         if not getattr(request.user, "is_authenticated", False):
             return Response({"error": "Connecte-toi avec ton compte WCA pour jouer."}, status=401)
@@ -128,9 +130,10 @@ def endless_state(request):
     endless.refresh_tokens(player)
     player.save(update_fields=["tokens", "tokens_refreshed_at"])
 
-    runs = list(EndlessRun.objects.filter(user=request.user).select_related("target", "base"))
-    best = min(runs, key=_best_key) if runs else None
-    active = next((r for r in runs if r.status == EndlessRun.STATUS_ACTIVE), None)
+    runs = EndlessRun.objects.filter(user=request.user).select_related("target", "base")
+    counted = list(endless.counted(runs))
+    best = min(counted, key=_best_key) if counted else None
+    active = runs.filter(status=EndlessRun.STATUS_ACTIVE).first()
 
     return Response({
         **_tokens_payload(player),
@@ -250,7 +253,7 @@ def endless_guess(request):
 @endless_endpoint
 def endless_leaderboard(request):
     best_by_user = {}
-    runs = EndlessRun.objects.filter(found_count__gt=0).select_related("user")
+    runs = endless.counted(EndlessRun.objects.filter(found_count__gt=0)).select_related("user")
     for run in runs:
         current = best_by_user.get(run.user_id)
         if current is None or _best_key(run) < _best_key(current):

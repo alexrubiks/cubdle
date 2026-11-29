@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.core.cache import cache
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -10,6 +10,8 @@ from core import endless
 from core.models import Cubeur, CubeurRanking, EndlessPlayer, EndlessRun, Event, User
 
 LAUNCHED = patch("core.endless_views.is_launched", return_value=True)
+# les parties créées pendant les tests comptent (lancement placé dans le passé)
+OLD_LAUNCH = patch("core.endless.launch_start", return_value=datetime(2026, 8, 1, tzinfo=dt_timezone.utc))
 
 
 class LevelWindowTests(SimpleTestCase):
@@ -80,6 +82,8 @@ class EndlessApiTests(TestCase):
         cache.clear()
         LAUNCHED.start()
         self.addCleanup(LAUNCHED.stop)
+        OLD_LAUNCH.start()
+        self.addCleanup(OLD_LAUNCH.stop)
 
     def client_for(self, user=None):
         client = APIClient()
@@ -111,6 +115,24 @@ class EndlessApiTests(TestCase):
     def test_hidden_before_launch(self):
         with patch("core.endless_views.is_launched", return_value=False):
             self.assertEqual(self.client_for(self.alice).get("/api/endless/").status_code, 404)
+
+    @override_settings(CUBDLE_ADMIN_WCA_IDS=["2008MART01"])
+    def test_admins_can_play_before_launch(self):
+        with patch("core.endless_views.is_launched", return_value=False):
+            self.assertEqual(self.client_for(self.alice).get("/api/endless/").status_code, 200)
+            self.assertEqual(self.start(self.alice).status_code, 201)
+            self.assertEqual(self.client_for(self.bob).get("/api/endless/").status_code, 404)
+
+    def test_runs_before_launch_never_count(self):
+        self.play()
+        self.guess(self.active().target_id)
+        self.guess(self.active().target_id)
+        future = datetime(2030, 1, 1, tzinfo=dt_timezone.utc)
+        with patch("core.endless.launch_start", return_value=future):
+            data = self.client_for(self.alice).get("/api/endless/").data
+            self.assertIsNone(data["best"])
+            self.assertEqual(data["run"]["level"], 3)  # la partie d'essai reste jouable
+            self.assertEqual(self.client_for(self.alice).get("/api/endless/leaderboard/").data, [])
 
     # --- partie --------------------------------------------------------------
 

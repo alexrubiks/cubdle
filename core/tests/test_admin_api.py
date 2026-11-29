@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone as dt_timezone
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -30,6 +31,11 @@ class AdminApiTests(TestCase):
         DailyProgress.objects.create(user=cls.admin, date=date(2026, 12, 2), cubeur_guesses=[{"id": 1}])
         target = Cubeur.objects.create(wca_id="2010XXXX01", first_name="A", last_name="B", wca_year=2010)
         EndlessRun.objects.create(user=cls.alice, status="lost", lives=0, found_count=6, target=target)
+
+    def setUp(self):
+        p = patch("core.endless.launch_start", return_value=datetime(2026, 8, 1, tzinfo=dt_timezone.utc))
+        p.start()
+        self.addCleanup(p.stop)
 
     def client_for(self, user=None):
         client = APIClient()

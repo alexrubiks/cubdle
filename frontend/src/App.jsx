@@ -146,6 +146,14 @@ export default function App() {
     };
   }, [showAbout, showAccount]);
 
+  // Mode infini : ouvert à tous au lancement, aux admins avant (accès anticipé).
+  // Avant le lancement, on attend /auth/me (qui dit si on est admin) avant de rediriger.
+  const meLoaded = Boolean(user && 'is_supporter' in user);
+  const waitingForMe = Boolean(localStorage.getItem('access_token')) && !meLoaded;
+  const infiniteRoute = isLaunched(today) || user?.is_admin
+    ? <InfiniteMode />
+    : waitingForMe ? null : <Navigate to="/" replace />;
+
   return (
     <div className="relative flex flex-col min-h-screen bg-cubdle-background">
 
@@ -169,7 +177,7 @@ export default function App() {
           <Route path="/location" element={<GameRoute key={today} date={today}><GuessLocation /></GameRoute>} />
           <Route path="/archives" element={isLaunched(today) ? <Archives /> : <Navigate to="/" replace />} />
           <Route path="/admin" element={<Admin />} />
-          <Route path="/infini" element={isLaunched(today) ? <InfiniteMode /> : <Navigate to="/" replace />} />
+          <Route path="/infini" element={infiniteRoute} />
           <Route path="/archives/:date/:game" element={<ArchiveGame />} />
           <Route
             path="/nr"

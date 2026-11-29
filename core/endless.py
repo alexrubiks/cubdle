@@ -13,12 +13,14 @@ Règles :
 - jetons de partie : 3 max, +1 par heure, recalculés à la volée (pas de cron).
 """
 import random
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.core.cache import cache
 from django.utils import timezone
 
 from core.cubeur_weight import scores_for
+from core.dates import LAUNCH_DATE
 from core.models import Cubeur, EndlessPlayer
 
 MAX_LIVES = 10
@@ -35,6 +37,19 @@ SLIDE_STEP = 10          # … de 10 places par niveau
 
 POPULARITY_CACHE_KEY = "endless:popularity"
 POPULARITY_CACHE_SECONDS = 10 * 60
+
+
+def launch_start():
+    """1er instant du lancement (minuit, heure de Paris)."""
+    return datetime.combine(LAUNCH_DATE, time.min, tzinfo=ZoneInfo("Europe/Paris"))
+
+
+def counted(runs):
+    """
+    Parties qui comptent (classement, records, stats) : celles commencées à partir du lancement.
+    Les parties d'essai des admins avant le lancement n'apparaissent nulle part.
+    """
+    return runs.filter(started_at__gte=launch_start())
 
 
 ################################################################################
