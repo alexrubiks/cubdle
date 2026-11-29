@@ -480,11 +480,23 @@ export default function InfiniteMode() {
   }, [screen, run?.awaiting_starter]);
 
   /** Place le titre « Mode infini » en haut de l'écran. */
+  // Position « absolue » : on vise le haut de la zone RÉELLEMENT visible (visualViewport),
+  // qui sur iPhone peut être décalée par rapport à la page quand le clavier est ouvert.
   const scrollToTitle = useCallback((smooth = true) => {
     if (!titleRef.current) return;
-    const top = titleRef.current.getBoundingClientRect().top + window.scrollY - 8;
+    const vvOffset = window.visualViewport?.offsetTop ?? 0;
+    const top = window.scrollY + titleRef.current.getBoundingClientRect().top - vvOffset - 8;
     window.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
   }, []);
+
+  // À chaque nouveau départ (starter donné, niveau suivant) : recadrage une fois la nouvelle
+  // grille affichée (le navigateur peut aussi bouger la page pour garder le champ actif visible).
+  const level = run?.status === 'active' && !run.awaiting_starter ? run.level : null;
+  useEffect(() => {
+    if (screen !== 'play' || level === null) return undefined;
+    const ids = [80, 400].map((ms) => setTimeout(() => scrollToTitle(), ms));
+    return () => ids.forEach(clearTimeout);
+  }, [screen, level, scrollToTitle]);
 
   // Le clavier met un instant à s'ouvrir (et le navigateur fait défiler la page à sa façon) :
   // on recadre sur le titre une fois qu'il est ouvert.
@@ -549,7 +561,6 @@ export default function InfiniteMode() {
     if (data.starter) {
       setRun(data.run);
       setFlipLevel(data.run.level);
-      scrollToTitle();
       return;
     }
 
@@ -568,9 +579,7 @@ export default function InfiniteMode() {
       setRun(data.run);
       if (data.run.status !== 'active') endRun(data.run);
       else {
-        setFlipLevel(data.run.level);
-        // on remonte : le nouveau départ se retrouve en bas de l'écran
-        scrollToTitle();
+        setFlipLevel(data.run.level);  // le recadrage se fait à l'affichage du niveau (effet plus haut)
       }
     }, NEXT_LEVEL_AT));
   };
@@ -688,7 +697,14 @@ export default function InfiniteMode() {
 
         <div ref={gridRef} className="w-full px-1 md:px-5">
           {rows.length > 0 && (
-            <WordleGrid columns={columns} guesses={rows} rowKey={rowKey} cellProps={cellProps} topSpacer={spacer} />
+            <WordleGrid
+              columns={columns}
+              guesses={rows}
+              rowKey={rowKey}
+              cellProps={cellProps}
+              topSpacer={spacer}
+              scrollResetKey={current.length > 0 ? `${run?.level}-${current.length}` : undefined}
+            />
           )}
         </div>
       </div>

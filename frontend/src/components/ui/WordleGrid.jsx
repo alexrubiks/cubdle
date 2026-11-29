@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 /**
  * Options (mode infini) :
@@ -6,14 +6,20 @@ import { Fragment, useState } from "react";
  * - cellProps(guess, colIndex, i) : { className, style } ajoutés autour de chaque case
  * - une ligne { fullRow: true, content, className, style } occupe toute la largeur
  * - topSpacer : espace (px) au-dessus de l'en-tête, qui reste ainsi collé aux lignes
+ * - scrollResetKey : quand cette valeur change, la grille revient en glissant tout à gauche
  */
-export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpacer = 0 }) {
+export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpacer = 0, scrollResetKey }) {
+  const scrollerRef = useRef(null);
+  useEffect(() => {
+    if (scrollResetKey === undefined) return;
+    scrollerRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+  }, [scrollResetKey]);
   const [openedCell, setOpenedCell] = useState(null);
   const gridTemplate = columns.map(col => col.width).join(' ');
 
   return (
     <div className="overflow-visible">
-      <div className="overflow-x-auto pb-10">
+      <div ref={scrollerRef} className="overflow-x-auto pb-10">
         <div
           className="grid gap-x-1 gap-y-1"
           style={{ gridTemplateColumns: gridTemplate }}
