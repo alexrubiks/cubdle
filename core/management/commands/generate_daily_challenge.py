@@ -10,6 +10,7 @@ from core.models import DailyChallenge, Cubeur, Competition, CubeurRanking, Even
 
 CUTOFF = paris_today() - timedelta(days=50)
 SINGLE_ONLY_EVENTS = {"333bf", "444bf", "555bf", "333mbf"}
+WCA_API = "https://www.worldcubeassociation.org/api/v0"
 LOCATION_PROXIMITY_KM = 5
 LOCATION_CITY_CUTOFF_DAYS = 50
 
@@ -141,7 +142,33 @@ class Command(BaseCommand):
         return random.choices(candidates, weights=weights, k=1)[0]
 
     def _get_avatar_url(self, cubeur):
+        """
+        Photo du cubeur via l'API officielle WCA (person.avatar.url) ; le scraping de la
+        page profil ne sert plus que de secours (la WCA y répond parfois 403 depuis Railway).
+        Une photo introuvable ne bloque jamais la génération du défi.
+        """
+        try:
+            url = self._avatar_from_api(cubeur.wca_id) or self._avatar_from_profile_page(cubeur.wca_id)
+        except Exception as e:
+            self.stdout.write(f"la photo du cubeur du jour n'a pas pu être importée : {type(e).__name__}")
+            return None
+        if not url:
+            self.stdout.write("la photo du cubeur du jour n'a pas pu être importée")
+            return None
+        cubeur.avatar_url = url
+        cubeur.save(update_fields=["avatar_url"])
+        return url
 
+    def _avatar_from_api(self, wca_id):
+        try:
+            response = requests.get(f"{WCA_API}/persons/{wca_id}", timeout=15)
+            if response.status_code != 200:
+                return None
+            return response.json()["person"]["avatar"]["url"] or None
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            return None
+
+    def _avatar_from_profile_page(self, wca_id):
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -154,21 +181,11 @@ class Command(BaseCommand):
             ),
             "Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7",
         }
-
-        response = requests.get(f"https://www.worldcubeassociation.org/persons/{cubeur.wca_id}", headers=headers)
-
+        response = requests.get(f"https://www.worldcubeassociation.org/persons/{wca_id}", headers=headers, timeout=15)
         if response.status_code != 200:
-            self.stdout.write("la photo du cubeur du jour n'a pas pu être importée : cubeur introuvable")
             return None
-
-        soup = BeautifulSoup(response.text, "html.parser")
-        img = soup.find("img", class_="avatar")
-        if img and img.get("src"):
-            cubeur.avatar_url = img["src"]
-            cubeur.save(update_fields=["avatar_url"])
-            return cubeur.avatar_url
-        self.stdout.write("la photo du cubeur du jour n'a pas pu être importée : erreur de parsing")
-        return None
+        img = BeautifulSoup(response.text, "html.parser").find("img", class_="avatar")
+        return img.get("src") if img else None
 
     def _pick_cubeur(self):
         recent = DailyChallenge.objects.filter(date__gte=CUTOFF).values_list('cubeur_id', flat=True)

@@ -37,7 +37,10 @@ class Command(BaseCommand):
         skipped_events = 0
 
         for i, championship in enumerate(championships, start=1):
-            skipped_events += self._import_championship(championship)
+            try:
+                skipped_events += self._import_championship(championship)
+            except Exception as e:  # un championnat en erreur ne bloque pas les autres (réessayé la nuit suivante)
+                self.stdout.write(f"\n  ✗ {championship.wca_id} : {type(e).__name__}")
 
             self.stdout.write(
                 f"\rImport championnats : {i}/{total}",
@@ -72,7 +75,8 @@ class Command(BaseCommand):
 
         # Appel API
         response = requests.get(
-            f"https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/persons/{wca_id}.json"
+            f"https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/persons/{wca_id}.json",
+            timeout=30,
         )
         if response.status_code != 200:
             self.fr_cache[wca_id] = False
@@ -95,7 +99,8 @@ class Command(BaseCommand):
                 continue
 
             response = requests.get(
-                f"https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/results/{competition.wca_id}/{event.slug}.json"
+                f"https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/results/{competition.wca_id}/{event.slug}.json",
+                timeout=30,
             )
             if response.status_code != 200:
                 continue
@@ -168,7 +173,8 @@ class Command(BaseCommand):
             return self.cubeurs[wca_id]
 
         response = requests.get(
-            f"https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/persons/{wca_id}.json"
+            f"https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/persons/{wca_id}.json",
+            timeout=30,
         )
         if response.status_code != 200:
             return None

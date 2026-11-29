@@ -1,4 +1,4 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 import re
 import requests
 from datetime import date, timedelta
@@ -30,10 +30,15 @@ class Command(BaseCommand):
         self.created = 0
 
         self.stdout.write("Récupération des compétitions FR...")
-        response = requests.get(
-            "https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/competitions/FR.json"
-        )
-        data = response.json()
+        try:
+            response = requests.get(
+                "https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/competitions/FR.json",
+                timeout=60,
+            )
+            response.raise_for_status()
+            data = response.json()
+        except (requests.RequestException, ValueError) as e:
+            raise CommandError(f"Liste des compétitions indisponible ({type(e).__name__}) : rien n'est modifié.")
         competitions = data["items"]
 
         total = len(competitions)
@@ -42,8 +47,11 @@ class Command(BaseCommand):
         skipped_cancelled = 0
 
         for i, comp in enumerate(competitions, start=1):
-            if not self._import_competition(comp):
-                skipped_cancelled += 1
+            try:
+                if not self._import_competition(comp):
+                    skipped_cancelled += 1
+            except Exception as e:  # une compétition en erreur ne bloque pas les autres
+                self.stdout.write(f"\n  ✗ {comp.get('id')} : {type(e).__name__}")
 
             self.stdout.write(
                 f"\rImport compétitions : {i}/{total}",

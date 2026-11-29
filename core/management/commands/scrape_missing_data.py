@@ -30,10 +30,15 @@ class Command(BaseCommand):
         self.stdout.write(f"{total} compétitions sans participant_count")
 
         for i, competition in enumerate(competitions, start=1):
-            response = requests.get(
-                f"https://www.worldcubeassociation.org/competitions/{competition.wca_id}",
-                headers={"Accept-Language": "fr"}
-            )
+            try:
+                response = requests.get(
+                    f"https://www.worldcubeassociation.org/competitions/{competition.wca_id}",
+                    headers={"Accept-Language": "fr"},
+                    timeout=15,
+                )
+            except requests.RequestException as e:
+                self.stdout.write(f"  ✗ {competition.name} (erreur réseau : {type(e).__name__})")
+                continue
             if response.status_code != 200:
                 self.stdout.write(f"  ✗ {competition.name} (HTTP {response.status_code})")
                 continue
@@ -44,8 +49,14 @@ class Command(BaseCommand):
                 # Fallback anglais
                 dt = soup.find("dt", string="Competitors")
             
-            if dt and dt.find_next_sibling("dd"):
-                count = int(dt.find_next_sibling("dd").text.strip())
+            dd = dt.find_next_sibling("dd") if dt else None
+            count = None
+            if dd:
+                try:
+                    count = int(dd.text.strip())
+                except ValueError:
+                    count = None
+            if count is not None:
                 competition.participant_count = count
                 competition.save(update_fields=["participant_count"])
                 self.stdout.write(f"  ✓ {competition.name} : {count} ({i}/{total})")
