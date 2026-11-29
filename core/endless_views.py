@@ -180,7 +180,9 @@ def endless_guess(request):
 
     with transaction.atomic():
         run = (
-            EndlessRun.objects.select_for_update()
+            # of=("self",) : PostgreSQL refuse FOR UPDATE sur le côté nullable d'un LEFT JOIN
+            # (target et base sont nullables) ; on ne verrouille que la ligne de la partie
+            EndlessRun.objects.select_for_update(of=("self",))
             .select_related("target", "base")
             .filter(user=request.user, status=EndlessRun.STATUS_ACTIVE)
             .first()
