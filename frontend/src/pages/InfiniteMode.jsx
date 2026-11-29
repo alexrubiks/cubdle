@@ -251,7 +251,7 @@ function Lobby({ state, onStart, onResume, starting, error, onRefill, onLeaderbo
 
         {active ? (
           <div className="flex flex-col items-center gap-2">
-            <button onClick={onResume} className={`${BIG_BUTTON} bg-cubdle-background`}>
+            <button onClick={onResume} className={`${BIG_BUTTON} bg-cubdle-blue`}>
               <Play size={18} strokeWidth={3} className="fill-black" />
               Reprendre la partie (niveau {run.level})
             </button>
@@ -264,7 +264,7 @@ function Lobby({ state, onStart, onResume, starting, error, onRefill, onLeaderbo
             </button>
           </div>
         ) : (
-          <button onClick={onStart} disabled={starting || tokens === 0} className={`${BIG_BUTTON} bg-cubdle-background`}>
+          <button onClick={onStart} disabled={starting || tokens === 0} className={`${BIG_BUTTON} bg-cubdle-blue`}>
             <Play size={18} strokeWidth={3} className="fill-black" />
             Lancer une partie
           </button>
@@ -374,7 +374,7 @@ function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLe
           <button
             onClick={onRestart}
             disabled={starting || tokens === 0}
-            className="flex flex-1 items-center justify-center gap-3 rounded-xl border-4 border-black bg-cubdle-background py-3 font-title font-extrabold transition-transform hover:scale-105 active:scale-95 disabled:opacity-50 disabled:hover:scale-100"
+            className="flex flex-1 items-center justify-center gap-3 rounded-xl border-4 border-black bg-cubdle-blue py-3 font-title font-extrabold transition-transform hover:scale-105 active:scale-95 disabled:opacity-50 disabled:hover:scale-100"
           >
             <span className="inline-flex items-center gap-2">
               <RotateCcw size={18} strokeWidth={3} />
