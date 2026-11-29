@@ -102,7 +102,7 @@ function historyRows(history, { dim = true } = {}) {
 
 function Lives({ lives, max, lostAt }) {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-0.5" aria-label={`${lives} vies sur ${max}`}>
+    <div className="flex shrink-0 items-center justify-center gap-0.5 max-[425px]:gap-px" aria-label={`${lives} vies sur ${max}`}>
       {Array.from({ length: max }, (_, i) => {
         const full = i < lives;
         return (
@@ -111,7 +111,7 @@ function Lives({ lives, max, lostAt }) {
             key={i === lives ? `${i}-${lostAt}` : i}
             size={20}
             strokeWidth={2.5}
-            className={`max-[425px]:w-4 max-[425px]:h-4 ${full ? 'text-black fill-cubdle-red' : 'text-black/30'} ${!full && i === lives && lostAt ? 'endless-shake' : ''}`}
+            className={`max-[425px]:h-3.5 max-[425px]:w-3.5 ${full ? 'text-black fill-cubdle-red' : 'text-black/30'} ${!full && i === lives && lostAt ? 'endless-shake' : ''}`}
           />
         );
       })}
@@ -121,24 +121,29 @@ function Lives({ lives, max, lostAt }) {
 
 // ─── Recherche de cubeur (même fonctionnement que « Devine le cubeur ») ─────
 
-function CubeurSearch({ excludeIds, disabled, onPick }) {
+/**
+ * `blocked` : une proposition est en cours d'envoi (ou on change de niveau).
+ * Le champ reste actif pour garder le clavier ouvert sur mobile : on ignore
+ * juste les clics sur un nom pendant ce temps (pas d'envois en double).
+ */
+function CubeurSearch({ excludeIds, blocked, onPick, onFocus }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const inputRef = useRef(null);
   const dropdownRef = useRef(null);
   const exclude = excludeIds.join(',');
-  const visible = disabled || query.length < 2 ? [] : results;
+  const visible = query.length < 2 ? [] : results;
 
   useEffect(() => {
-    if (disabled || query.length < 2) return undefined;
+    if (query.length < 2) return undefined;
     const controller = new AbortController();
     fetch(`${API_URLS.cubeurs}search/?q=${encodeURIComponent(query)}&exclude_ids=${exclude}`, { signal: controller.signal })
       .then((r) => r.json())
       .then((data) => { setResults(data); setSelectedIndex(-1); })
       .catch((err) => { if (err.name !== 'AbortError') console.error(err); });
     return () => controller.abort();
-  }, [query, exclude, disabled]);
+  }, [query, exclude]);
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -148,12 +153,9 @@ function CubeurSearch({ excludeIds, disabled, onPick }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // l'input se réactive après une proposition : on lui redonne le focus
-  useEffect(() => {
-    if (!disabled) inputRef.current?.focus();
-  }, [disabled]);
 
   const pick = (cubeur) => {
+    if (blocked) return;
     setQuery('');
     setResults([]);
     onPick(cubeur);
@@ -169,7 +171,8 @@ function CubeurSearch({ excludeIds, disabled, onPick }) {
         placeholder="Ex : Jonathan Dammann…"
         autoComplete="off"
         spellCheck={false}
-        disabled={disabled}
+        onFocus={onFocus}
+        enterKeyHint="search"
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
             e.preventDefault();
@@ -182,7 +185,7 @@ function CubeurSearch({ excludeIds, disabled, onPick }) {
             pick(visible[selectedIndex]);
           }
         }}
-        className={`${disabled ? 'opacity-50' : ''} w-full pl-9 pr-4 py-3 bg-white border-2 border-black rounded-xl font-body text-sm text-black placeholder:text-black/30 outline-none focus:border-cubdle-yellow transition-colors`}
+        className={`w-full pl-9 pr-4 py-3 bg-white border-2 border-black rounded-xl font-body text-sm text-black placeholder:text-black/30 outline-none focus:border-cubdle-yellow transition-colors`}
       />
       {visible.length > 0 && (
         <ul role="listbox" className="absolute top-[calc(100%+4px)] left-0 right-0 bg-white border-2 border-black rounded-xl z-50 overflow-hidden list-none m-0 p-0 shadow-lg">
@@ -191,7 +194,7 @@ function CubeurSearch({ excludeIds, disabled, onPick }) {
               key={c.id}
               role="option"
               aria-selected={i === selectedIndex}
-              onMouseDown={() => !disabled && pick(c)}
+              onMouseDown={(e) => { e.preventDefault(); pick(c); }}
               onMouseEnter={() => setSelectedIndex(i)}
               className={`flex items-center gap-3 px-4 py-2 cursor-pointer border-b border-black/10 last:border-b-0 transition-colors ${i === selectedIndex ? 'bg-cubdle-yellow/40' : 'hover:bg-cubdle-yellow/20'}`}
             >
@@ -451,20 +454,43 @@ export default function InfiniteMode() {
   const timers = useRef([]);
   const topRef = useRef(null);     // niveau, vies, recherche
   const gridRef = useRef(null);
-  const [layout, setLayout] = useState({ viewport: 0, gridTop: 0 });
+  const [layout, setLayout] = useState({ viewport: 0, offset: 0 });
+  const titleRef = useRef(null);  // « ∞ Mode infini » : haut de l'écran pendant la partie
 
-  // Position de la grille et hauteur de l'écran, pour placer le départ en bas de l'écran
+  // Hauteur RÉELLEMENT visible (visualViewport : sans le clavier du téléphone) et
+  // distance titre → grille, pour poser le départ juste au-dessus du clavier.
+  // La page est cadrée sur le titre « Mode infini » pendant la partie.
   useEffect(() => {
+    const vv = window.visualViewport;
     const measure = () => {
-      if (!gridRef.current) return;
-      const gridTop = gridRef.current.getBoundingClientRect().top + window.scrollY;
-      setLayout((l) => (l.viewport === window.innerHeight && l.gridTop === gridTop ? l : { viewport: window.innerHeight, gridTop }));
+      if (!gridRef.current || !titleRef.current) return;
+      const viewport = Math.round(vv ? vv.height : window.innerHeight);
+      const offset = Math.round(gridRef.current.getBoundingClientRect().top - titleRef.current.getBoundingClientRect().top);
+      setLayout((l) => (l.viewport === viewport && l.offset === offset ? l : { viewport, offset }));
     };
     const observer = new ResizeObserver(measure);
     if (topRef.current) observer.observe(topRef.current);
     window.addEventListener('resize', measure);
-    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+    vv?.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      vv?.removeEventListener('resize', measure);
+    };
   }, [screen, run?.awaiting_starter]);
+
+  /** Place le titre « Mode infini » en haut de l'écran. */
+  const scrollToTitle = useCallback((smooth = true) => {
+    if (!titleRef.current) return;
+    const top = titleRef.current.getBoundingClientRect().top + window.scrollY - 8;
+    window.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
+  }, []);
+
+  // Le clavier met un instant à s'ouvrir (et le navigateur fait défiler la page à sa façon) :
+  // on recadre sur le titre une fois qu'il est ouvert.
+  const onSearchFocus = useCallback(() => {
+    timers.current.push(setTimeout(() => scrollToTitle(), 350));
+  }, [scrollToTitle]);
 
   const loadState = useCallback(() => {
     if (!isLoggedIn()) return;
@@ -498,12 +524,14 @@ export default function InfiniteMode() {
     setRun(data.run);
     setFlipLevel(null);
     setScreen('play');
+    timers.current.push(setTimeout(() => scrollToTitle(), 50));
   };
 
   const resume = () => {
     setPreviousBest(state?.best?.found_count ?? 0);
     setRun(state.run);
     setScreen('play');
+    timers.current.push(setTimeout(() => scrollToTitle(), 50));
   };
 
   const guess = async (cubeur) => {
@@ -521,7 +549,7 @@ export default function InfiniteMode() {
     if (data.starter) {
       setRun(data.run);
       setFlipLevel(data.run.level);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollToTitle();
       return;
     }
 
@@ -542,7 +570,7 @@ export default function InfiniteMode() {
       else {
         setFlipLevel(data.run.level);
         // on remonte : le nouveau départ se retrouve en bas de l'écran
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollToTitle();
       }
     }, NEXT_LEVEL_AT));
   };
@@ -569,7 +597,7 @@ export default function InfiniteMode() {
       ];
     }
   }
-  const spacer = Math.max(0, layout.viewport - layout.gridTop - GRID_HEADER_H - current.length * ROW_H - BOTTOM_GAP);
+  const spacer = Math.max(0, layout.viewport - layout.offset - GRID_HEADER_H - current.length * ROW_H - BOTTOM_GAP - 8);
   const rows = current.length ? [...current, ...previous] : [];
 
   const rowKey = (g) => g.key;
@@ -589,7 +617,7 @@ export default function InfiniteMode() {
       <Link to="/" className="flex items-center justify-center py-2 pt-6 md:pt-8 transition-transform hover:scale-105 active:scale-95">
         <CubdleLogo className="text-[4em] max-[360px]:text-[3.3em] md:text-[6em]" />
       </Link>
-      <span className="mt-4 flex items-center gap-2 font-body text-2xl max-[360px]:text-xl text-white/80">
+      <span ref={titleRef} className="mt-4 flex items-center gap-2 font-body text-2xl max-[360px]:text-xl text-white/80">
         <InfinityIcon size={28} strokeWidth={3} className="text-cubdle-red" />
         Mode infini
       </span>
@@ -631,27 +659,29 @@ export default function InfiniteMode() {
             </span>
           </div>
         ) : (
-          /* Niveau + vies : passe au vert quelques instants quand on trouve le cubeur */
+          /* Niveau + vies (+ indice) : compact sur une ligne sur mobile, pour garder de la place
+             au-dessus du clavier ; passe au vert quelques instants quand on trouve le cubeur */
           <div
-            className={`flex w-full max-w-md flex-col items-center gap-2 rounded-2xl border-4 border-black px-4 py-3 transition-colors duration-300 ${
+            className={`flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border-4 border-black px-4 py-2 transition-colors duration-300 md:flex-col md:justify-center md:gap-2 md:py-3 ${
               levelUp ? 'bg-cubdle-green' : 'bg-[#FDFBD4]'
             }`}
           >
-            <span className="font-title font-extrabold text-lg">
-              {levelUp ? `Niveau ${run.level} réussi !` : `Niveau ${run.level}`}
-            </span>
+            <div className="flex min-w-0 flex-col md:items-center">
+              <span className="font-title text-lg font-extrabold leading-tight max-[425px]:text-base">
+                {levelUp ? `Niveau ${run.level} réussi !` : `Niveau ${run.level}`}
+              </span>
+              {!levelUp && run.hint && (
+                <span className="font-body text-xs text-black/60">
+                  Indice : <span className="font-bold text-black">{run.hint}...</span>
+                </span>
+              )}
+            </div>
             <Lives lives={shownLives} max={run.max_lives} lostAt={lostAt} />
           </div>
         )}
 
-        {!starterPhase && !levelUp && run.hint && (
-          <span className="font-body text-sm text-white/70">
-            Indice : <span className="font-bold text-cubdle-yellow">{run.hint}...</span>
-          </span>
-        )}
-
         <div className="flex w-full justify-center px-2 md:px-5">
-          <CubeurSearch excludeIds={run.exclude_ids ?? []} disabled={busy || Boolean(levelUp)} onPick={guess} />
+          <CubeurSearch excludeIds={run.exclude_ids ?? []} blocked={busy || Boolean(levelUp)} onPick={guess} onFocus={onSearchFocus} />
         </div>
         {error && <p className="font-body text-xs font-bold text-white">{error}</p>}
         </div>
