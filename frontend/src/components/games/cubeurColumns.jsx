@@ -35,7 +35,7 @@ function genderLabel(v) {
 
 const eventColumns = EVENTS_ORDER.map(slug => ({
   key: `event-${slug}`,
-  width: '48px',
+  width: '3rem',
   header: <EventHeaderCell slug={slug} label={EVENT_LABEL[slug]} />,
   renderCell: (guess) => {
     const rt = EVENTS_SINGLE.has(slug) ? 'single' : 'average';
@@ -98,14 +98,14 @@ export function buildShareTextCubeur(guesses) {
 export const cubeurColumns = [
   {
     key: 'nom',
-    width: '160px',
+    width: '10rem',
     header: <HeaderCell icon="👤" label="Cubeur" />,
     renderCell: (guess) => <NameCell>{guess.name}</NameCell>,
   },
   separator('sep-nom'),
   {
     key: 'genre',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="⚥" label="Genre" />,
     renderCell: (guess) => {
       const { value, status } = guess.comparison.gender;
@@ -118,7 +118,7 @@ export const cubeurColumns = [
   },
   {
     key: 'annee',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="📅" label="Début" />,
     renderCell: (guess) => {
       const { value, target, status } = guess.comparison.wca_year;
@@ -134,7 +134,7 @@ export const cubeurColumns = [
   },
   {
     key: 'comps',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="#" label="Compets" />,
     renderCell: (guess) => {
       const { value, target, status } = guess.comparison.competition_count;
@@ -151,7 +151,7 @@ export const cubeurColumns = [
   separator('sep-infos'),
   {
     key: 'gold',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="🥇" label="" />,
     renderCell: (guess) => {
       const { value, target, status } = guess.comparison.gold_count;
@@ -167,7 +167,7 @@ export const cubeurColumns = [
   },
   {
     key: 'silver',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="🥈" label="" />,
     renderCell: (guess) => {
       const { value, target, status } = guess.comparison.silver_count;
@@ -183,7 +183,7 @@ export const cubeurColumns = [
   },
   {
     key: 'bronze',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="🥉" label="" />,
     renderCell: (guess) => {
       const { value, target, status } = guess.comparison.bronze_count;

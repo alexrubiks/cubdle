@@ -39,7 +39,7 @@ function EndlessNameCell({ guess }) {
     : 'bg-white';
   const tag = guess.isStarter ? 'Starter' : guess.isBase ? 'Départ' : null;
   return (
-    <div className={`relative h-12 w-[160px] ${style} border-4 border-black rounded-xl px-3 flex items-center min-w-0`}>
+    <div className={`relative h-12 w-[10rem] ${style} border-4 border-black rounded-xl px-3 flex items-center min-w-0`}>
       {tag && (
         <span className="absolute -top-2 left-2 rounded bg-black px-1 font-title text-[0.5625rem] font-extrabold uppercase tracking-wide text-white">
           {tag}
@@ -457,7 +457,7 @@ export default function InfiniteMode() {
   const timers = useRef([]);
   const topRef = useRef(null);     // niveau, vies, recherche
   const gridRef = useRef(null);
-  const [layout, setLayout] = useState({ viewport: 0, offset: 0 });
+  const [layout, setLayout] = useState({ viewport: 0, offset: 0, rem: 16 });
   const titleRef = useRef(null);  // « ∞ Mode infini » : haut de l'écran pendant la partie
 
   // Hauteur RÉELLEMENT visible (visualViewport : sans le clavier du téléphone) et
@@ -469,7 +469,8 @@ export default function InfiniteMode() {
       if (!gridRef.current || !titleRef.current) return;
       const viewport = Math.round(vv ? vv.height : window.innerHeight);
       const offset = Math.round(gridRef.current.getBoundingClientRect().top - titleRef.current.getBoundingClientRect().top);
-      setLayout((l) => (l.viewport === viewport && l.offset === offset ? l : { viewport, offset }));
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setLayout((l) => (l.viewport === viewport && l.offset === offset && l.rem === rem ? l : { viewport, offset, rem }));
     };
     const observer = new ResizeObserver(measure);
     if (topRef.current) observer.observe(topRef.current);
@@ -609,7 +610,9 @@ export default function InfiniteMode() {
       ];
     }
   }
-  const spacer = Math.max(0, layout.viewport - layout.offset - GRID_HEADER_H - current.length * ROW_H - BOTTOM_GAP);
+  // Les cases sont en rem et la taille de base grandit sur les très grands écrans (cf. index.css)
+  const rem = layout.rem / 16;
+  const spacer = Math.max(0, layout.viewport - layout.offset - (GRID_HEADER_H + current.length * ROW_H + BOTTOM_GAP) * rem);
   // Compact selon la hauteur visible (et plus seulement selon la largeur)
   const compact = screen === 'play' && layout.viewport > 0 && layout.viewport < COMPACT_BELOW;
   const rows = current.length ? [...current, ...previous] : [];

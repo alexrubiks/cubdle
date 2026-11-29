@@ -25,7 +25,7 @@ export function RubikCell({ color = 'tile-none', direction = null, width = null,
   return (
     <div
       className="h-12 bg-black rounded-xl p-1 flex items-center justify-center shrink-0"
-      style={{ width: width ?? '48px' }}
+      style={{ width: width ?? '3rem' }}
     >
       <div className={`w-full h-full rounded-lg ${COLOR_MAP[color] ?? 'bg-[#d4d4d4]'} flex flex-col items-center justify-center font-title font-bold text-xs leading-none tabular-nums`}>
         <div className="h-[0.625rem] flex items-center justify-center">
@@ -51,7 +51,7 @@ export function PeriodCell({ color = 'tile-none', direction = null, width = null
   return (
     <div
       className="h-12 bg-black rounded-xl p-1 flex items-center justify-center shrink-0"
-      style={{ width: width ?? '48px' }}
+      style={{ width: width ?? '3rem' }}
     >
       <div
         className={`w-full h-full rounded-lg ${
@@ -72,7 +72,7 @@ export function PeriodCell({ color = 'tile-none', direction = null, width = null
   );
 }
 
-export function NameCell({ children, width = '160px' }) {
+export function NameCell({ children, width = '10rem' }) {
   return (
     <div
       className="h-12 bg-white border-4 border-black rounded-xl px-3 flex items-center min-w-0"
@@ -130,7 +130,7 @@ export function ListCell({ color = 'tile-none', direction = null, width = null, 
       >
         <div
           className="h-12 bg-black rounded-xl p-1 flex items-center justify-center shrink-0"
-          style={{ width: width ?? '48px' }}
+          style={{ width: width ?? '3rem' }}
         >
           <div className={`
             w-full h-full rounded-lg 

@@ -28,7 +28,7 @@ const separator = (key) => ({
 
 const eventColumns = EVENTS_ORDER.map(slug => ({
   key: `event-${slug}`,
-  width: '48px',
+  width: '3rem',
   header: <EventHeaderCell slug={slug} label={EVENT_LABEL[slug]} />,
   renderCell: (guess) => {
     const { value, status } = guess.comparison.events[slug] ?? {};
@@ -78,14 +78,14 @@ export function buildShareTextCompet(guesses) {
 export const competColumns = [
   {
     key: 'nom',
-    width: '200px',
+    width: '12.5rem',
     header: <HeaderCell icon="🏆" label="Compétition" />,
-    renderCell: (guess) => <NameCell width='200px'>{guess.name}</NameCell>,
+    renderCell: (guess) => <NameCell width='12.5rem'>{guess.name}</NameCell>,
   },
   separator('sep-nom'),
   {
     key: 'mois',
-    width: '80px',
+    width: '5rem',
     header: <HeaderCell icon="📅" label="Mois" />,
     renderCell: (guess) => {
       const { display_value, direction, status } = guess.comparison.month;
@@ -93,7 +93,7 @@ export const competColumns = [
         <PeriodCell
           color={STATUS_COLOR[status] ?? 'tile-wrong'}
           direction={direction}
-          width={'80px'}
+          width={'5rem'}
         >
           {display_value}
         </PeriodCell>
@@ -102,7 +102,7 @@ export const competColumns = [
   },
   {
     key: 'annee',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="📅" label="Année" />,
     renderCell: (guess) => {
       const { value, direction, status } = guess.comparison.year;
@@ -120,7 +120,7 @@ export const competColumns = [
   separator('sep-participants'),
   {
     key: 'participants',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="#" label="Competiteurs" />,
     renderCell: (guess) => {
       const { value, target, status} = guess.comparison.participant_count;
@@ -139,7 +139,7 @@ export const competColumns = [
   separator('sep-orga'),
   {
     key: 'organisateurs',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="🎙️" label="Orgas" />,
     renderCell: (guess, id, openedCell, setOpenedCell) => {
       const { status, value } = guess.comparison.organizers;
@@ -160,7 +160,7 @@ export const competColumns = [
   },
   {
     key: 'delegues',
-    width: '48px',
+    width: '3rem',
     header: <HeaderCell icon="🏅" label="Délégués" />,
     renderCell: (guess, id, openedCell, setOpenedCell) => {
       const { status, value } = guess.comparison.delegates;
