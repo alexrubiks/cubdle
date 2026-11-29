@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 /**
  * Options (mode infini) :
@@ -42,7 +42,9 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
                 </div>
               );
             }
-            return columns.map((col, c) => {
+            return (
+              <Fragment key={row}>
+              {columns.map((col, c) => {
               const extra = cellProps?.(guess, c, i) ?? {};
               return (
                 <div
@@ -58,7 +60,9 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
                   )}
                 </div>
               );
-            });
+              })}
+              </Fragment>
+            );
           })}
 
         </div>

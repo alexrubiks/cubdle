@@ -34,14 +34,15 @@ const BIG_BUTTON = 'flex items-center justify-center gap-2 rounded-xl border-4 b
 function EndlessNameCell({ guess }) {
   const style = guess.isFound
     ? 'bg-cubdle-green'
-    : guess.isBase
+    : guess.isBase || guess.isStarter
     ? 'bg-cubdle-yellow'
     : 'bg-white';
+  const tag = guess.isStarter ? 'Starter' : guess.isBase ? 'Départ' : null;
   return (
     <div className={`relative h-12 w-[160px] ${style} border-4 border-black rounded-xl px-3 flex items-center min-w-0`}>
-      {guess.isBase && (
+      {tag && (
         <span className="absolute -top-2 left-2 rounded bg-black px-1 font-title text-[0.5625rem] font-extrabold uppercase tracking-wide text-white">
-          Départ
+          {tag}
         </span>
       )}
       <span className="font-body font-medium text-xs text-black truncate">{guess.name}</span>
@@ -60,7 +61,13 @@ const BOTTOM_GAP = 16;
 
 /** Lignes d'un niveau, empilées vers le haut : cubeur trouvé, propositions (récente en haut), départ en bas. */
 function stackRows(rows, level, prefix) {
-  const flagged = rows.map((r) => ({ ...r, isBase: r.kind === 'base', isFound: r.kind === 'found', key: `${prefix}-${level}-${r.kind}-${r.id}` }));
+  const flagged = rows.map((r) => ({
+    ...r,
+    isBase: r.kind === 'base',
+    isStarter: r.kind === 'base' && level === 1,  // le départ du niveau 1, c'est le starter
+    isFound: r.kind === 'found',
+    key: `${prefix}-${level}-${r.kind}-${r.id}`,
+  }));
   const found = flagged.filter((r) => r.isFound);
   const base = flagged.filter((r) => r.isBase);
   const guesses = flagged.filter((r) => !r.isFound && !r.isBase).reverse();
@@ -77,14 +84,14 @@ function levelLabel(level, detail = null) {
 
 /**
  * Lignes d'un niveau passé, sans son départ (doublon avec le cubeur trouvé du niveau d'en dessous) :
- * nombre de lignes = nombre d'essais. Le starter, lui, est rappelé dans le séparateur du niveau 1.
+ * nombre de lignes = nombre d'essais. Sauf au niveau 1, dont le départ est le starter :
+ * il reste tout en bas de la pile, marqué « Starter ».
  */
 function pastLevelRows(rows, level, prefix, { dim, lost = false }) {
-  const starter = level === 1 ? rows.find((r) => r.kind === 'base') : null;
-  const detail = [lost && 'raté', starter && `starter : ${starter.name}`].filter(Boolean).join(' · ');
+  const kept = level === 1 ? rows : rows.filter((r) => r.kind !== 'base');
   return [
-    levelLabel(level, detail),
-    ...stackRows(rows.filter((r) => r.kind !== 'base'), level, prefix).map((r) => ({ ...r, dim })),
+    levelLabel(level, lost ? 'perdu' : null),
+    ...stackRows(kept, level, prefix).map((r) => ({ ...r, dim })),
   ];
 }
 
@@ -329,7 +336,7 @@ function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLe
               <span className="font-body text-xs text-black/40 uppercase tracking-wide">Niveau atteint</span>
               <span className="font-title font-extrabold text-4xl text-cubdle-background">{levelReached(run.found_count)}</span>
               {newRecord && (
-                <span className="mt-1 rounded-lg border-2 border-black bg-cubdle-yellow px-2 py-0.5 font-title text-xs font-extrabold endless-pop">
+                <span className="mt-1 font-title text-sm font-extrabold text-cubdle-yellow endless-pop">
                   Nouveau record ! 🎉
                 </span>
               )}
@@ -345,11 +352,18 @@ function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLe
         {run.chain?.length > 0 && (
           <>
             <div className="w-full h-[2px] bg-black/10 rounded-full" />
-            <div className="flex flex-col items-center gap-1 text-center">
-              <span className="font-body text-xs text-black/40 uppercase tracking-wide">Ta chaîne</span>
-              <p className="font-body text-xs text-black/70 leading-relaxed">
-                {run.chain.map((c) => `${c.name} (${c.attempts})`).join(' → ')}
-              </p>
+            <div className="flex w-full flex-col items-center gap-1">
+              <span className="font-body text-xs text-black/40 uppercase tracking-wide">Cubeurs trouvés</span>
+              {/* le plus haut niveau en haut ; la liste défile si elle est longue */}
+              <ol className="max-h-[7.5rem] w-full overflow-y-auto rounded-xl bg-black/5 px-3 py-1.5">
+                {[...run.chain].map((c, i) => ({ ...c, level: i + 1 })).reverse().map((c) => (
+                  <li key={c.level} className="flex items-baseline gap-2 py-0.5 font-body text-xs text-black/70">
+                    <span className="w-14 shrink-0 font-bold text-black/40">Niveau {c.level}</span>
+                    <span className="truncate">{c.name}</span>
+                    <span className="ml-auto shrink-0 tabular-nums text-black/40">({c.attempts})</span>
+                  </li>
+                ))}
+              </ol>
             </div>
           </>
         )}
@@ -562,7 +576,9 @@ export default function InfiniteMode() {
   const cellProps = (g, c) => {
     if (g.dim) return { className: 'opacity-40' };
     if (levelUp?.fading && !g.isFound) return { className: 'opacity-40 transition-opacity duration-500' };
-    if (g.isBase && flipLevel === run?.level) {
+    // Cases qui se retournent à l'apparition de la ligne : chaque nouvelle proposition,
+    // et le départ au début d'un niveau (les lignes déjà affichées ne bougent pas).
+    if (!g.dim && (!g.isBase || flipLevel === run?.level)) {
       return { className: 'tile-flip-intro', style: { animationDelay: `${c * 45}ms` } };
     }
     return null;
