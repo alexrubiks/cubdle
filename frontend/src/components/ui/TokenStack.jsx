@@ -22,7 +22,7 @@ export function Coins({ tokens, max, size = 'md' }) {
             key={i}
             style={{ zIndex: i + 1 }}
             className={`relative shrink-0 rounded-full ${s.coin} ${i > 0 ? s.overlap : ''} ${
-              full ? 'border-black bg-cubdle-yellow shadow-[2px_0_0_rgba(0,0,0,0.35)]' : 'border-black/30 border-dashed bg-white/40'
+              full ? 'border-black bg-cubdle-yellow' : 'border-black/30 border-dashed bg-white/40'
             }`}
           >
             {full && <span className={`absolute rounded-full border-black/25 ${s.inner}`} />}
