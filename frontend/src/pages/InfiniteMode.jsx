@@ -59,6 +59,8 @@ const ROW_H = 52;
 const GRID_HEADER_H = 56;
 // Marge sous le départ (au-dessus du clavier) : ajustée sur téléphone, ~1/3 de case de moins qu'au départ
 const BOTTOM_GAP = 8;
+// Sous cette hauteur visible (téléphone, tablette en paysage avec le clavier), affichage compact
+const COMPACT_BELOW = 600;
 
 /** Lignes d'un niveau, empilées vers le haut : cubeur trouvé, propositions (récente en haut), départ en bas. */
 function stackRows(rows, level, prefix) {
@@ -608,6 +610,8 @@ export default function InfiniteMode() {
     }
   }
   const spacer = Math.max(0, layout.viewport - layout.offset - GRID_HEADER_H - current.length * ROW_H - BOTTOM_GAP);
+  // Compact selon la hauteur visible (et plus seulement selon la largeur)
+  const compact = screen === 'play' && layout.viewport > 0 && layout.viewport < COMPACT_BELOW;
   const rows = current.length ? [...current, ...previous] : [];
 
   const rowKey = (g) => g.key;
@@ -627,7 +631,7 @@ export default function InfiniteMode() {
       <Link to="/" className="flex items-center justify-center py-2 pt-6 md:pt-8 transition-transform hover:scale-105 active:scale-95">
         <CubdleLogo className="text-[4em] max-[360px]:text-[3.3em] md:text-[6em]" />
       </Link>
-      <span ref={titleRef} className="mt-4 flex items-center gap-2 font-body text-2xl max-[360px]:text-xl text-white/80">
+      <span ref={titleRef} className={`${compact ? 'mt-1' : 'mt-4'} flex items-center gap-2 font-body text-2xl max-[360px]:text-xl text-white/80`}>
         <InfinityIcon size={28} strokeWidth={3} className="text-cubdle-red" />
         Mode infini
       </span>
@@ -659,8 +663,8 @@ export default function InfiniteMode() {
     // Pendant l'enchaînement, le cœur regagné s'affiche déjà
     const shownLives = levelUp ? Math.min(run.max_lives, run.lives + 1) : run.lives;
     body = (
-      <div className="flex w-full flex-col items-center gap-3">
-        <div ref={topRef} className="flex w-full flex-col items-center gap-3">
+      <div className={`flex w-full flex-col items-center ${compact ? 'gap-2' : 'gap-3'}`}>
+        <div ref={topRef} className={`flex w-full flex-col items-center ${compact ? 'gap-2' : 'gap-3'}`}>
         {starterPhase ? (
           <div className="flex max-w-md flex-col items-center gap-1 text-center endless-pop">
             <span className="font-title font-extrabold text-xl text-white">Choisis ton starter</span>
@@ -672,11 +676,11 @@ export default function InfiniteMode() {
           /* Niveau + vies (+ indice) : compact sur une ligne sur mobile, pour garder de la place
              au-dessus du clavier ; passe au vert quelques instants quand on trouve le cubeur */
           <div
-            className={`flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border-4 border-black px-4 py-2 transition-colors duration-300 md:flex-col md:justify-center md:gap-2 md:py-3 ${
+            className={`flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border-4 border-black px-4 py-2 transition-colors duration-300 ${compact ? '' : 'md:flex-col md:justify-center md:gap-2 md:py-3'} ${
               levelUp ? 'bg-cubdle-green' : 'bg-[#FDFBD4]'
             }`}
           >
-            <div className="flex min-w-0 flex-col md:items-center">
+            <div className={`flex min-w-0 flex-col ${compact ? '' : 'md:items-center'}`}>
               <span className="font-title text-lg font-extrabold leading-tight max-[425px]:text-base">
                 {levelUp ? `Niveau ${run.level} réussi !` : `Niveau ${run.level}`}
               </span>
@@ -726,7 +730,7 @@ export default function InfiniteMode() {
 
   return (
     <div className="flex flex-col items-center px-5 pt-[clamp(8px,2vh,20px)] pb-8">
-      <div className={`w-full ${(screen === 'play' || screen === 'over') && !needLogin ? (screen === 'over' ? 'max-w-sm sm:max-w-2xl' : 'max-w-sm md:w-3/4 md:max-w-[90.625rem]') : 'max-w-md'} flex flex-col items-center gap-6`}>
+      <div className={`w-full ${(screen === 'play' || screen === 'over') && !needLogin ? (screen === 'over' ? 'max-w-sm sm:max-w-2xl' : 'max-w-sm md:w-3/4 md:max-w-[90.625rem]') : 'max-w-md'} flex flex-col items-center ${compact ? 'gap-3' : 'gap-6'}`}>
         {header}
         {body}
         <ActionButtons
