@@ -336,7 +336,7 @@ function GameOver({ run, previousBest, state, starting, onRestart, onLobby, onLe
               <span className="font-body text-xs text-black/40 uppercase tracking-wide">Niveau atteint</span>
               <span className="font-title font-extrabold text-4xl text-cubdle-background">{levelReached(run.found_count)}</span>
               {newRecord && (
-                <span className="mt-1 font-title text-sm font-extrabold text-cubdle-yellow endless-pop">
+                <span className="mt-1 font-title text-sm font-extrabold text-cubdle-green endless-pop">
                   Nouveau record ! 🎉
                 </span>
               )}
