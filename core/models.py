@@ -7,6 +7,9 @@ class User(models.Model):
     is_supporter = models.BooleanField(default=False)
     # Badge mini cube « Créateur de Cubdle » (remplace le cœur à l'affichage)
     is_creator = models.BooleanField(default=False)
+    # Guess de base (Préférences du compte) : proposé en un clic avant le 1er essai
+    base_cubeur = models.ForeignKey("Cubeur", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    base_competition = models.ForeignKey("Competition", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     # Date de création du compte (vide pour les comptes créés avant l'ajout du champ)
     created_at = models.DateTimeField(null=True, blank=True)
 

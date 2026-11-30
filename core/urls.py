@@ -6,6 +6,7 @@ urlpatterns = [
     path("auth/wca/login/", views.wca_login),
     path("auth/wca/callback/", views.wca_callback),
     path("auth/update-pseudo/", views.update_pseudo),
+    path("auth/base-guesses/", views.update_base_guesses),
 
     path('daily/', views.daily_challenge),
     path('yesterday/', views.yesterday_challenge),

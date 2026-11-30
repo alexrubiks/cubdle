@@ -6,6 +6,9 @@ import { API_URLS } from '../../utils';
 import { validatePseudo, PSEUDO_MAX_LENGTH } from '../../utils/pseudo';
 import UserBadge from './UserBadge';
 import { usePreference } from '../../utils/preferences';
+import { useUser } from '../../utils/userContext';
+import { saveBaseGuesses } from '../../utils/baseGuesses';
+import BaseGuessPicker from './BaseGuessPicker';
 
 // Réglage à deux (ou plusieurs) choix, au style Cubdle
 function PreferenceChoice({ label, value, options, onChange }) {
@@ -34,10 +37,30 @@ function PreferenceChoice({ label, value, options, onChange }) {
 // Préférences enregistrées dans le navigateur : visibles aussi sans être connecté
 function Preferences() {
   const [gridPosition, setGridPosition] = usePreference('infiniteGridPosition');
+  const { user, setBaseGuesses } = useUser();
+  const baseGuesses = user?.base_guesses;
+  const saveBase = (key) => async (id) => setBaseGuesses(await saveBaseGuesses({ [key]: id }));
   return (
     <div className="flex flex-col gap-2">
       <h3 className="font-title font-bold text-black">Préférences</h3>
       <div className="bg-black/5 rounded-xl p-3 flex flex-col gap-3">
+        {/* Guess de base : enregistré sur le compte (connecté seulement) */}
+        {baseGuesses && (
+          <>
+            <BaseGuessPicker
+              kind="cubeur"
+              label="Guess de base : Cubeur"
+              value={baseGuesses.cubeur}
+              onChange={saveBase('cubeur_id')}
+            />
+            <BaseGuessPicker
+              kind="competition"
+              label="Guess de base : Compétition"
+              value={baseGuesses.competition}
+              onChange={saveBase('competition_id')}
+            />
+          </>
+        )}
         <PreferenceChoice
           label="Mode infini : position de la partie"
           value={gridPosition}
@@ -47,7 +70,9 @@ function Preferences() {
             { value: 'top', label: 'Sous la recherche' },
           ]}
         />
-        <p className="font-body text-xs text-black/50">Réglages propres à cet appareil.</p>
+        <p className="font-body text-xs text-black/50">
+          {baseGuesses ? 'Guess de base liés à ton compte ; position de la partie propre à cet appareil.' : 'Réglages propres à cet appareil.'}
+        </p>
       </div>
     </div>
   );

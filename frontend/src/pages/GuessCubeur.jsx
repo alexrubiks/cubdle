@@ -14,6 +14,9 @@ import GameNavCard from '../components/ui/GameNavCard';
 import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
+import BaseGuessButton from '../components/ui/BaseGuessButton';
+import BaseGuessTip from '../components/ui/BaseGuessTip';
+import { useUser } from '../utils/userContext';
 import { addGuess, saveDone, getGuesses, getDone, saveLatestHint, getLatestHint, getSkips, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
 
 
@@ -44,6 +47,7 @@ function YesterdayCubeur() {
 
 function GuessCubeur() {
   const archiveDate = useArchiveDate();
+  const baseGuess = useUser().user?.base_guesses?.cubeur ?? null;
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
 
@@ -282,7 +286,9 @@ function GuessCubeur() {
               </div>
             )}
 
-            <div className="w-full md:w-1/2 relative" ref={dropdownRef}>
+            {/* Barre de recherche + bouton du guess de base (avant le 1er essai) : même largeur qu'avant */}
+            <div className="w-full md:w-1/2 flex items-stretch gap-2">
+            <div className="relative flex-1 min-w-0" ref={dropdownRef}>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm opacity-40 pointer-events-none">
                   🔍
@@ -364,6 +370,12 @@ function GuessCubeur() {
                 </ul>
               )}
             </div>
+            {baseGuess && guesses.length === 0 && (
+              <BaseGuessButton guess={baseGuess} disabled={submitting} onClick={() => submitGuess({ id: baseGuess.id })} />
+            )}
+            </div>
+
+            {guesses.length === 0 && <BaseGuessTip game="cubeur" />}
           </div>
         )}
 

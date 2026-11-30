@@ -10,6 +10,8 @@ const EVENT = 'cubdle:prefs';
 export const PREF_DEFAULTS = {
   // Mode infini : départ du niveau en bas de l'écran ('bottom') ou sous la recherche ('top')
   infiniteGridPosition: 'bottom',
+  // Astuce « guess de base » fermée par la croix (Cubeur et Compétition)
+  baseGuessTipDismissed: false,
 };
 
 function readAll() {

@@ -64,6 +64,14 @@ from .progress import (
 #####  AUTH WCA  ###############################################################
 ################################################################################
 
+def serialize_base_guesses(user):
+    cubeur, compet = user.base_cubeur, user.base_competition
+    return {
+        "cubeur": {"id": cubeur.id, "name": f"{cubeur.first_name} {cubeur.last_name}"} if cubeur else None,
+        "competition": {"id": compet.id, "name": compet.name} if compet else None,
+    }
+
+
 @api_view(["GET"])
 def me(request):
     return Response({
@@ -71,6 +79,10 @@ def me(request):
         "pseudo": request.user.pseudo,
         "is_supporter": request.user.is_supporter,
         "is_creator": request.user.is_creator,
+        # Jours joués depuis le lancement (même calcul que la page /admin)
+        "days_played": Score.objects.filter(user=request.user, date__gte=ARCHIVE_START)
+            .values("date").distinct().count(),
+        "base_guesses": serialize_base_guesses(request.user),
         # seulement pour les admins (les autres ne voient même pas la clé)
         **({"is_admin": True} if request.user.wca_id in settings.CUBDLE_ADMIN_WCA_IDS else {}),
         **({"early_access": True} if request.user.wca_id in settings.CUBDLE_BETA_WCA_IDS else {}),
@@ -156,6 +168,31 @@ def update_pseudo(request):
         "is_supporter": user.is_supporter,
         "is_creator": user.is_creator,
     })
+
+@api_view(["PATCH"])
+def update_base_guesses(request):
+    """Guess de base Cubeur / Compétition : {cubeur_id?, competition_id?}, null pour effacer."""
+    user = request.user
+    if not getattr(user, "is_authenticated", False):
+        return Response({"error": "Connexion requise."}, status=401)
+
+    fields = []
+    for key, attr, model in (("cubeur_id", "base_cubeur", Cubeur), ("competition_id", "base_competition", Competition)):
+        if key not in request.data:
+            continue
+        value = request.data[key]
+        if value is None:
+            setattr(user, attr, None)
+        else:
+            obj = model.objects.filter(pk=value).first() if str(value).isdigit() else None
+            if obj is None:
+                return Response({"error": "Choix introuvable."}, status=400)
+            setattr(user, attr, obj)
+        fields.append(attr)
+
+    if fields:
+        user.save(update_fields=fields)
+    return Response({"base_guesses": serialize_base_guesses(user)})
 
 ################################################################################
 #####  DAILY  ##################################################################

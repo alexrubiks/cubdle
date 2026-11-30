@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { UserContext } from './utils/userContext';
 import { decodeJWT } from './components/auth/jwt';
 import Home from './pages/Home';
 import GuessCubeur from './pages/GuessCubeur';
@@ -35,9 +36,16 @@ export default function App() {
 
   const [user, setUser] = useState(null);
 
+  // Fusion : la réponse de update-pseudo ne contient pas tout (/auth/me : admin, guess de base...)
   const handleUpdatePseudo = (updatedUser) => {
-    setUser(updatedUser);
+    setUser((u) => ({ ...u, ...updatedUser }));
   };
+
+  const userContext = useMemo(() => ({
+    user,
+    openAccount: () => setShowAccount(true),
+    setBaseGuesses: (baseGuesses) => setUser((u) => (u ? { ...u, base_guesses: baseGuesses } : u)),
+  }), [user]);
 
   const today = useParisToday();
   const location = useLocation();
@@ -155,6 +163,7 @@ export default function App() {
     : waitingForMe ? null : <Navigate to="/" replace />;
 
   return (
+    <UserContext.Provider value={userContext}>
     <div className="relative flex flex-col min-h-screen bg-cubdle-background">
 
       <SideBlocks position="left" />
@@ -214,5 +223,6 @@ export default function App() {
         />
       )}
     </div>
+    </UserContext.Provider>
   );
 }

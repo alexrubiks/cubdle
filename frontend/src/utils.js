@@ -8,6 +8,7 @@ export const API_URLS = {
   authMe: `${API_BASE}auth/me/`,
   authWcaLogin: `${API_BASE}auth/wca/login/`,
   authUpdatePseudo: `${API_BASE}auth/update-pseudo/`,
+  authBaseGuesses: `${API_BASE}auth/base-guesses/`,
 
   daily: `${API_BASE}daily/`,
   yesterday: `${API_BASE}yesterday/`,
