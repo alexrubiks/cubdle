@@ -254,8 +254,9 @@ function CrownBadge() {
         }}
         aria-label="Gagnant de la semaine dernière"
         title="Gagnant de la semaine dernière"
-        className="block text-[1.375rem] leading-none transition-transform hover:scale-110 max-[425px]:text-[1.125rem]"
+        className="flex h-[22px] w-[22px] items-center justify-center text-[1.25rem] leading-none transition-transform hover:scale-110 max-[425px]:h-[18px] max-[425px]:w-[18px] max-[425px]:text-[1rem]"
       >
+        {/* Boîte de la taille des autres badges : l'emoji y est centré comme le cœur et le cube */}
         👑
       </button>
       {open && (
@@ -267,33 +268,43 @@ function CrownBadge() {
   );
 }
 
-function Row({ rank, pseudo, right, sub, isMe, faded, crowned, supporter, creator }) {
+/**
+ * Ligne de classement. subFull : le contenu sous le pseudo (pastilles du Général) passe
+ * sur une 2e ligne qui prend toute la largeur, sous le pseudo ET sous les points.
+ */
+function Row({ rank, pseudo, right, sub, subFull = false, isMe, faded, crowned, supporter, creator }) {
+  const hasBadge = crowned || creator || supporter;
   return (
     <div
       className={`
-        flex items-center justify-between gap-3
+        grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 max-[425px]:gap-x-2
         px-4 py-2 mb-2 max-[425px]:px-3
         rounded-lg font-body text-base
-        ${isMe ? "bg-cubdle-yellow/50 ring-2 ring-black" : "bg-black/5"}
+        ${isMe ? "bg-cubdle-yellow/50 ring-2 ring-inset ring-black" : "bg-black/5"}
         ${faded ? "opacity-45" : ""}
       `}
     >
-      <div className="flex items-center gap-3 max-[425px]:gap-2 min-w-0">
-        <span className="font-title font-extrabold w-6 text-center shrink-0 max-[425px]:text-xs">
-          {rank ?? "–"}
+      <span className={`font-title font-extrabold w-6 text-center max-[425px]:text-xs ${subFull && sub ? "row-span-2" : ""}`}>
+        {rank ?? "–"}
+      </span>
+      <div className="flex flex-col min-w-0">
+        <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
+          {/* Badges collés entre eux, un seul espace avant le pseudo */}
+          {hasBadge && (
+            <span className="inline-flex items-center shrink-0">
+              {crowned && <CrownBadge />}
+              <UserBadge creator={creator} supporter={supporter} />
+            </span>
+          )}
+          {/* leading-tight : truncate coupe tout ce qui dépasse, y compris le bas des g, j, p, y */}
+          <span className="truncate leading-tight pt-px">{pseudo}</span>
         </span>
-        <div className="flex flex-col min-w-0">
-          <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
-            {crowned && <CrownBadge />}
-            <UserBadge creator={creator} supporter={supporter} />
-            <span className="truncate leading-none pt-[3px] max-[425px]:pt-px">{pseudo}</span>
-          </span>
-          {sub && (typeof sub === "string"
-            ? <span className="text-xs text-black/50 truncate max-[425px]:text-[0.625rem]">{sub}</span>
-            : sub)}
-        </div>
+        {sub && !subFull && (typeof sub === "string"
+          ? <span className="text-xs text-black/50 truncate max-[425px]:text-[0.625rem]">{sub}</span>
+          : sub)}
       </div>
       <div className="shrink-0 text-right">{right}</div>
+      {sub && subFull && <div className="col-start-2 col-span-2 min-w-0">{sub}</div>}
     </div>
   );
 }
@@ -575,16 +586,24 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
                 crowned={row.crowned}
                 supporter={row.is_supporter}
                 creator={row.is_creator}
+                subFull={period === "day"}
                 sub={
                   period === "day"
                     ? (
                       // Général du jour : une pastille par jeu, à la couleur du jeu (vide si pas joué)
-                      <div className="mt-1 flex gap-1">
+                      // Pastilles qui se partagent la largeur (rétrécissent sur petit écran)
+                      <div
+                        className="mt-1 grid gap-1"
+                        style={{
+                          gridTemplateColumns: `repeat(${games.length}, minmax(0, 1fr))`,
+                          maxWidth: `${games.length * 2.25}rem`,
+                        }}
+                      >
                         {games.map((g) => (
                           <span
                             key={g.slug}
                             title={g.label}
-                            className={`min-w-[1.75rem] rounded border border-black/60 px-1 text-center text-[0.625rem] font-bold leading-4 ${
+                            className={`min-w-0 overflow-hidden rounded border border-black/60 px-1 text-center text-[0.625rem] font-bold leading-4 ${
                               row.games?.[g.slug] != null ? g.color : "bg-white/60 text-black/30"
                             }`}
                           >

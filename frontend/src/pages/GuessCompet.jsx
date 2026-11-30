@@ -299,6 +299,7 @@ function GuessCompet() {
             label="Bravo ! La compétition à deviner était :"
             name={victory.name}
             guesses={guesses}
+            skipped={skipped}
             nextTo="/ranking"
             buildShareText={buildShareTextCompet}
             link={`https://www.worldcubeassociation.org/competitions/${victory.wca_id}`}

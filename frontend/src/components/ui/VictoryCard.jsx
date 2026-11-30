@@ -75,7 +75,7 @@ export function ShareBlock({ guesses, buildShareText, shareData, archiveDate }) 
 }
 
 
-export default function VictoryCard({ name, label, guesses, nextTo, buildShareText, shareData, stats, link, avatarUrl, onLeaderboard }) {
+export default function VictoryCard({ name, label, guesses, skipped = 0, nextTo, buildShareText, shareData, stats, link, avatarUrl, onLeaderboard }) {
   // En archive : "Jeu suivant" reste dans le même jour
   const archiveDate = useArchiveDate();
   const archiveNext = useGameLink(nextTo, 'next');
@@ -123,8 +123,14 @@ export default function VictoryCard({ name, label, guesses, nextTo, buildShareTe
                 </span>
 
                 <span className="font-title font-extrabold text-4xl text-cubdle-background">
-                  {guesses.length} essai{guesses.length > 1 ? 's' : ''}
+                  {guesses.length + skipped} essai{guesses.length + skipped > 1 ? 's' : ''}
                 </span>
+                {/* Essais passés avec « Passer pour avoir un indice » (comptés comme au classement) */}
+                {skipped > 0 && (
+                  <span className="font-body text-xs text-black/40">
+                    dont {skipped} passé{skipped > 1 ? 's' : ''}
+                  </span>
+                )}
               </div>
             )}
           </div>

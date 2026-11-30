@@ -428,6 +428,7 @@ function GuessPodium() {
               </>
             }
             guesses={guesses}
+            skipped={skipped}
             nextTo={isLaunched() ? "/nr" : "/location"}
             shareData={challenge}
             buildShareText={buildShareTextPodium}

@@ -267,6 +267,7 @@ function GuessCubeur() {
             name={victory.name}
             avatarUrl={victory.avatar_url}
             guesses={guesses}
+            skipped={skipped}
             nextTo="/competition"
             buildShareText={buildShareTextCubeur}
             link={`https://www.worldcubeassociation.org/persons/${victory.wca_id}`}

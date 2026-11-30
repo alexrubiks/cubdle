@@ -272,6 +272,7 @@ export default function GuessNR() {
             label="Bravo ! Ce record de France est celui de :"
             name={victory.name}
             guesses={guesses}
+            skipped={skipped}
             nextTo="/location"
             shareData={{ nr }}
             buildShareText={buildShareTextNR}
