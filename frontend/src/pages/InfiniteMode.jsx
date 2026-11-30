@@ -57,7 +57,8 @@ const columns = cubeurColumns.map((col) =>
 
 // Hauteurs fixes de la grille (RubikCell h-12 + gap-y-1) pour placer le départ en bas de l'écran
 const ROW_H = 52;
-const GRID_HEADER_H = 56;
+// En-tête + 4 px (mb-1 de la bande d'en-tête de WordleGrid, place du badge Départ)
+const GRID_HEADER_H = 60;
 // Marge sous le départ (au-dessus du clavier) : ajustée sur téléphone, ~1/3 de case de moins qu'au départ
 const BOTTOM_GAP = 8;
 // Sous cette hauteur visible (téléphone, tablette en paysage avec le clavier), affichage compact
