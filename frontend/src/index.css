@@ -71,16 +71,12 @@ body {
 
 /* ── Grilles (Cubeur, Compétition, Mode infini) : plus larges que le bloc central ──
  * La zone qui défile sort du bloc central et prend toute la largeur de l'écran,
- * moins une marge de chaque côté. À partir de md, la marge suit les carrés décoratifs
- * (SideBlocks : largeur clamp(80px, 10vw, 140px), décalage clamp(8px, 1.2vw, 18px)) :
- * la grille couvre le carré intérieur et mord un peu sur le 2e.
+ * moins une marge de chaque côté qui s'arrête au milieu du 2e carré décoratif
+ * (en partant de l'intérieur), à toutes les tailles d'écran, sans palier.
+ * Calcul d'après SideBlocks : décalage clamp(8px, 1.2vw, 18px) + largeur
+ * clamp(80px, 10vw, 140px) × 51/108 (milieu de la colonne du milieu du SVG).
  */
 .grid-bleed {
-  --grid-gutter: 0.75rem;
+  --grid-gutter: calc(clamp(8px, 1.2vw, 18px) + clamp(80px, 10vw, 140px) * 0.472);
   margin-inline: calc(50% - 50vw + var(--grid-gutter));
-}
-@media (min-width: 768px) {
-  .grid-bleed {
-    --grid-gutter: clamp(51px, 6.6vw, 94px);
-  }
 }
