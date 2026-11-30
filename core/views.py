@@ -70,6 +70,7 @@ def me(request):
         "wca_id": request.user.wca_id,
         "pseudo": request.user.pseudo,
         "is_supporter": request.user.is_supporter,
+        "is_creator": request.user.is_creator,
         # seulement pour les admins (les autres ne voient même pas la clé)
         **({"is_admin": True} if request.user.wca_id in settings.CUBDLE_ADMIN_WCA_IDS else {}),
         **({"early_access": True} if request.user.wca_id in settings.CUBDLE_BETA_WCA_IDS else {}),
@@ -153,6 +154,7 @@ def update_pseudo(request):
         "wca_id": user.wca_id,
         "pseudo": user.pseudo,
         "is_supporter": user.is_supporter,
+        "is_creator": user.is_creator,
     })
 
 ################################################################################
@@ -1069,16 +1071,17 @@ def location_guesses(request):
     if getattr(request.user, "is_authenticated", False):
         progresses = progresses.exclude(user=request.user)
 
-    progresses = progresses.select_related('user').values_list('user__pseudo', 'user__is_supporter', 'location_guess')
+    progresses = progresses.select_related('user').values_list('user__pseudo', 'user__is_supporter', 'user__is_creator', 'location_guess')
 
     guesses = [
         {
             "pseudo": pseudo,
             "is_supporter": is_supporter,
+            "is_creator": is_creator,
             "latitude": g["latitude"],
             "longitude": g["longitude"],
         }
-        for pseudo, is_supporter, g in progresses
+        for pseudo, is_supporter, is_creator, g in progresses
         if g.get("latitude") is not None and g.get("longitude") is not None
     ]
 
@@ -1512,6 +1515,7 @@ def daily_leaderboard(request):
         {
             "pseudo": s.user.pseudo,
             "is_supporter": s.user.is_supporter,
+            "is_creator": s.user.is_creator,
             "score": s.score,
             "is_late": s.is_late,
             "crowned": s.user_id in crowned,

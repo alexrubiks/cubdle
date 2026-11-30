@@ -183,6 +183,7 @@ def serialize_user(user, played=None, best=None, player=None):
         "wca_id": user.wca_id,
         "pseudo": user.pseudo,
         "is_supporter": user.is_supporter,
+        "is_creator": user.is_creator,
         "created_at": user.created_at,
         "days_played": (played or {}).get("days", 0),
         "last_played": (played or {}).get("last"),

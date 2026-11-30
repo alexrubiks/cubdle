@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, Trophy } from 'lucide-react';
 import { API_URLS } from '../../utils';
-import SupporterBadge from './SupporterBadge';
+import UserBadge from './UserBadge';
 import { isLaunched } from '../../utils/dates';
 
 const NR_GAME = {
@@ -220,7 +220,7 @@ export default function LeaderboardModalLegacy({
                   </span>
 
                   <span className="flex items-center gap-1 font-bold max-[425px]:text-xs">
-                    {entry.is_supporter && <SupporterBadge />}
+                    <UserBadge creator={entry.is_creator} supporter={entry.is_supporter} />
                     {entry.pseudo}
                   </span>
                 </div>

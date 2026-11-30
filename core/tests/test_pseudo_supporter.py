@@ -79,3 +79,13 @@ class PseudoAndSupporterApiTests(TestCase):
             general = APIClient().get("/api/leaderboard/general/?period=day&date=2026-12-01").data["rows"]
         self.assertEqual({x["pseudo"]: x["is_supporter"] for x in daily}, {"Alice": True, "Bob": False})
         self.assertEqual({x["pseudo"]: x["is_supporter"] for x in general}, {"Alice": True, "Bob": False})
+
+    def test_me_and_leaderboards_expose_creator(self):
+        User.objects.filter(pk=self.bob.pk).update(is_creator=True)
+        self.assertTrue(self.client_for(self.bob).get("/api/auth/me/").data["is_creator"])
+        self.assertFalse(self.client_for(self.alice).get("/api/auth/me/").data["is_creator"])
+        with at_paris(2026, 12, 3):
+            daily = APIClient().get("/api/leaderboard/?game=cubeur&date=2026-12-01").data
+            general = APIClient().get("/api/leaderboard/general/?period=day&date=2026-12-01").data["rows"]
+        self.assertEqual({x["pseudo"]: x["is_creator"] for x in daily}, {"Alice": False, "Bob": True})
+        self.assertEqual({x["pseudo"]: x["is_creator"] for x in general}, {"Alice": False, "Bob": True})

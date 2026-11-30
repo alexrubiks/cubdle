@@ -6,6 +6,7 @@ import { Eye, EyeOff, Heart } from 'lucide-react';
 import L from 'leaflet';
 import { API_URLS, formatDistance } from '../utils';
 import CubdleLogo from '../components/ui/CubdleLogo';
+import { MiniCube } from '../components/ui/CreatorBadge';
 import VictoryCard from '../components/ui/VictoryCard';
 import GameNavCard from '../components/ui/GameNavCard';
 import ActionButtons from '../components/ui/ActionButtons';
@@ -126,6 +127,7 @@ function LocationMap({
               onOtherGuessClick({
                 pseudo: g.pseudo,
                 supporter: g.is_supporter,
+                creator: g.is_creator,
                 x: e.originalEvent.clientX,
                 y: e.originalEvent.clientY,
               });
@@ -238,7 +240,9 @@ function GuessLocation() {
           }}
         >
           <span className="inline-flex items-center gap-1">
-            {popup.supporter && <Heart size={12} strokeWidth={2.5} className="text-white fill-cubdle-red" aria-label="A soutenu Cubdle" />}
+            {popup.creator
+              ? <span role="img" aria-label="Créateur de Cubdle" className="inline-flex"><MiniCube size={12} /></span>
+              : popup.supporter && <Heart size={12} strokeWidth={2.5} className="text-white fill-cubdle-red" aria-label="A soutenu Cubdle" />}
             {popup.pseudo}
           </span>
         </div>

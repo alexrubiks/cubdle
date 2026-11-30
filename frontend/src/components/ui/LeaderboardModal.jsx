@@ -5,7 +5,7 @@ import { API_URLS } from '../../utils';
 import { isLaunched, getParisToday, addDays, formatDateFr, ARCHIVE_START } from '../../utils/dates';
 import { loadProgress } from '../../utils/localProgress';
 import LeaderboardModalLegacy from './LeaderboardModalLegacy';
-import SupporterBadge from './SupporterBadge';
+import UserBadge from './UserBadge';
 import EndlessBoard from './EndlessBoard';
 import { useArchiveDate } from '../../utils/archiveContext';
 
@@ -267,7 +267,7 @@ function CrownBadge() {
   );
 }
 
-function Row({ rank, pseudo, right, sub, isMe, faded, crowned, supporter }) {
+function Row({ rank, pseudo, right, sub, isMe, faded, crowned, supporter, creator }) {
   return (
     <div
       className={`
@@ -285,7 +285,7 @@ function Row({ rank, pseudo, right, sub, isMe, faded, crowned, supporter }) {
         <div className="flex flex-col min-w-0">
           <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
             {crowned && <CrownBadge />}
-            {supporter && <SupporterBadge />}
+            <UserBadge creator={creator} supporter={supporter} />
             <span className="truncate leading-none pt-[3px] max-[425px]:pt-px">{pseudo}</span>
           </span>
           {sub && (typeof sub === "string"
@@ -574,6 +574,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
                 isMe={row.is_me}
                 crowned={row.crowned}
                 supporter={row.is_supporter}
+                creator={row.is_creator}
                 sub={
                   period === "day"
                     ? (
@@ -612,6 +613,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
                   isMe={entry.is_me}
                   crowned={entry.crowned}
                   supporter={entry.is_supporter}
+                  creator={entry.is_creator}
                   faded={entry.is_late}
                   right={
                     <div className="flex flex-col items-end">

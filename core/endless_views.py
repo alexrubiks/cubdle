@@ -271,6 +271,7 @@ def endless_leaderboard(request):
             "rank": rank,
             "pseudo": run.user.pseudo,
             "is_supporter": run.user.is_supporter,
+            "is_creator": run.user.is_creator,
             "found_count": run.found_count,
             "errors_total": run.errors_total,
             "is_me": run.user_id == request.user.id,

@@ -4,7 +4,7 @@ import { Pencil, Check } from 'lucide-react';
 import Modal from './Modal';
 import { API_URLS } from '../../utils';
 import { validatePseudo, PSEUDO_MAX_LENGTH } from '../../utils/pseudo';
-import SupporterBadge from './SupporterBadge';
+import UserBadge from './UserBadge';
 import { usePreference } from '../../utils/preferences';
 
 // Réglage à deux (ou plusieurs) choix, au style Cubdle
@@ -148,7 +148,7 @@ export default function AccountModal({ onClose, user, onLogin, onLogout, onUpdat
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 mt-1">
-                    {user.is_supporter && <SupporterBadge />}
+                    <UserBadge creator={user.is_creator} supporter={user.is_supporter} />
                     <span className="font-bold">{user.pseudo}</span>
                     <button
                       onClick={() => {

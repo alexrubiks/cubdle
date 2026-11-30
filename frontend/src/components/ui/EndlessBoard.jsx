@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import SupporterBadge from './SupporterBadge';
+import UserBadge from './UserBadge';
 import { fetchEndlessLeaderboard, isLoggedIn, levelReached, plural } from '../../utils/endless';
 
 /** Classement du mode infini : la meilleure partie de chaque joueur. */
@@ -48,7 +48,7 @@ export default function EndlessBoard({ limit = null, compact = false }) {
             <span className="font-title font-extrabold w-6 text-center shrink-0 max-[425px]:text-xs">{row.rank}</span>
             <div className="flex flex-col min-w-0">
               <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
-                {row.is_supporter && <SupporterBadge />}
+                <UserBadge creator={row.is_creator} supporter={row.is_supporter} />
                 <span className="truncate leading-none pt-[3px] max-[425px]:pt-px">{row.pseudo}</span>
               </span>
               {!compact && (
