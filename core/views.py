@@ -14,7 +14,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework.permissions import AllowAny
 from .authentication import CubdleJWTAuthentication
 
-from core.pseudo import validate_pseudo
+from core.pseudo import pseudo_taken, unique_pseudo, validate_pseudo
 from core.models import (
     ChampionshipResult,
     Competition,
@@ -129,13 +129,14 @@ def wca_callback(request):
     wca_data = response.json()
     wca_user = wca_data["me"]
 
-    user, _ = User.objects.get_or_create(
-        wca_id=wca_user["wca_id"],
-        defaults={
-            "pseudo": wca_user["name"],
-            "created_at": timezone.now(),
-        }
-    )
+    user = User.objects.filter(wca_id=wca_user["wca_id"]).first()
+    if user is None:
+        user = User.objects.create(
+            wca_id=wca_user["wca_id"],
+            # Nom WCA, avec un suffixe s'il est déjà pris comme pseudo (« Nom 2 »)
+            pseudo=unique_pseudo(wca_user["name"]),
+            created_at=timezone.now(),
+        )
 
     # 5) Créer notre JWT Cubdle
     token = AccessToken()
@@ -160,6 +161,9 @@ def update_pseudo(request):
         return Response({"error": error}, status=400)
 
     user = request.user
+    # Un pseudo = un seul compte (sans tenir compte des majuscules ni des accents)
+    if pseudo_taken(pseudo, exclude_user_id=user.pk):
+        return Response({"error": "Ce pseudo est déjà pris."}, status=400)
     user.pseudo = pseudo
     user.save(update_fields=["pseudo"])
 
