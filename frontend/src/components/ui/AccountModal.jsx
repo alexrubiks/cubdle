@@ -5,6 +5,53 @@ import Modal from './Modal';
 import { API_URLS } from '../../utils';
 import { validatePseudo, PSEUDO_MAX_LENGTH } from '../../utils/pseudo';
 import SupporterBadge from './SupporterBadge';
+import { usePreference } from '../../utils/preferences';
+
+// Réglage à deux (ou plusieurs) choix, au style Cubdle
+function PreferenceChoice({ label, value, options, onChange }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="font-body text-sm">{label}</span>
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            aria-pressed={value === opt.value}
+            className={`py-2 px-2 border-2 border-black rounded-xl font-title font-bold text-sm transition-colors ${
+              value === opt.value ? 'bg-cubdle-yellow' : 'bg-white hover:bg-black/5'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Préférences enregistrées dans le navigateur : visibles aussi sans être connecté
+function Preferences() {
+  const [gridPosition, setGridPosition] = usePreference('infiniteGridPosition');
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="font-title font-bold text-black">Préférences</h3>
+      <div className="bg-black/5 rounded-xl p-3 flex flex-col gap-3">
+        <PreferenceChoice
+          label="Mode infini : position de la partie"
+          value={gridPosition}
+          onChange={setGridPosition}
+          options={[
+            { value: 'bottom', label: "En bas de l'écran" },
+            { value: 'top', label: 'Sous la recherche' },
+          ]}
+        />
+        <p className="font-body text-xs text-black/50">Réglages propres à cet appareil.</p>
+      </div>
+    </div>
+  );
+}
 
 export default function AccountModal({ onClose, user, onLogin, onLogout, onUpdatePseudo }) {
   const [isEditing, setIsEditing] = useState(false);
@@ -72,7 +119,9 @@ export default function AccountModal({ onClose, user, onLogin, onLogout, onUpdat
             >
               Se connecter avec la WCA
             </button>
-          ) : (
+          ) : null}
+          {!user && <Preferences />}
+          {user && (
             <div className="flex flex-col gap-3">
 
               <div className="bg-black/5 rounded-xl p-3 font-body text-sm">
@@ -118,6 +167,8 @@ export default function AccountModal({ onClose, user, onLogin, onLogout, onUpdat
                   <p className="text-red-600 text-xs mt-1">{error}</p>
                 )}
               </div>
+
+              <Preferences />
 
               {user.is_admin && (
                 <Link

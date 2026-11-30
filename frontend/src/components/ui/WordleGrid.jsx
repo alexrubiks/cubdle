@@ -6,14 +6,16 @@ import { Fragment, useEffect, useRef, useState } from "react";
  * - cellProps(guess, colIndex, i) : { className, style } ajoutés autour de chaque case
  * - une ligne { fullRow: true, content, className, style } occupe toute la largeur
  * - topSpacer : espace (px) au-dessus de l'en-tête, qui reste ainsi collé aux lignes
- * - scrollResetKey : quand cette valeur change, la grille revient en glissant tout à gauche
+ * - scrollResetKey : quand cette valeur change, la grille revient en glissant en haut à gauche
+ * - height : hauteur fixe (px) -> zone qui défile seule dans les deux sens, en-tête collé en haut
  */
-export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpacer = 0, scrollResetKey }) {
+export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpacer = 0, scrollResetKey, height }) {
   const scrollerRef = useRef(null);
   useEffect(() => {
     if (scrollResetKey === undefined) return;
-    scrollerRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+    scrollerRef.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
   }, [scrollResetKey]);
+  const framed = height !== undefined;
   const [openedCell, setOpenedCell] = useState(null);
   const gridTemplate = columns.map(col => col.width).join(' ');
 
@@ -23,7 +25,11 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
           flex + min-w-0 : centrée si elle tient en entier, sinon elle défile.
           Pas de transform ici : les bulles des cases sont en position: fixed. */}
       <div className="grid-bleed flex justify-center">
-      <div ref={scrollerRef} className="min-w-0 max-w-full overflow-x-auto pb-10">
+      <div
+        ref={scrollerRef}
+        className={`min-w-0 max-w-full overflow-x-auto pb-10 ${framed ? 'overflow-y-auto overscroll-contain' : ''}`}
+        style={framed ? { height } : undefined}
+      >
         <div
           className="grid gap-x-1 gap-y-1"
           style={{ gridTemplateColumns: gridTemplate }}
@@ -35,7 +41,9 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
           {columns.map(col => (
             <div
               key={col.key}
-              className="flex flex-col items-center justify-center"
+              className={`flex flex-col items-center justify-center ${
+                framed ? 'sticky top-0 z-20 bg-cubdle-background shadow-[0.25rem_0_0_0_#0088f7]' : ''
+              }`}
             >
               {col.header}
             </div>

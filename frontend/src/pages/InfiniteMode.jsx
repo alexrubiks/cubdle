@@ -10,6 +10,7 @@ import HowToPlayModal from '../components/ui/HowToPlayModal';
 import EndlessBoard from '../components/ui/EndlessBoard';
 import TokenStack, { Coins } from '../components/ui/TokenStack';
 import { useCountdown } from '../utils/useCountdown';
+import { usePreference } from '../utils/preferences';
 import { ShareBlock } from '../components/ui/VictoryCard';
 import { cubeurColumns } from '../components/games/cubeurColumns';
 import {
@@ -61,6 +62,10 @@ const GRID_HEADER_H = 56;
 const BOTTOM_GAP = 8;
 // Sous cette hauteur visible (téléphone, tablette en paysage avec le clavier), affichage compact
 const COMPACT_BELOW = 600;
+// Place laissée à la barre de défilement horizontale de la zone de jeu (ordinateur)
+const SCROLLBAR_ALLOWANCE = 12;
+// Hauteur minimale de la zone de jeu (px)
+const MIN_GRID_HEIGHT = 160;
 
 /** Lignes d'un niveau, empilées vers le haut : cubeur trouvé, propositions (récente en haut), départ en bas. */
 function stackRows(rows, level, prefix) {
@@ -455,6 +460,7 @@ export default function InfiniteMode() {
   const [lostAt, setLostAt] = useState(0);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
+  const [gridPosition] = usePreference('infiniteGridPosition');  // 'bottom' | 'top'
   const timers = useRef([]);
   const topRef = useRef(null);     // niveau, vies, recherche
   const gridRef = useRef(null);
@@ -612,8 +618,17 @@ export default function InfiniteMode() {
     }
   }
   // Les cases sont en rem et la taille de base grandit sur les très grands écrans (cf. index.css)
+  // La grille est une zone à part (hauteur = reste de l'écran sous la recherche) qui défile
+  // seule : niveau, vies et recherche restent en place quand on regarde les anciens niveaux.
   const rem = layout.rem / 16;
-  const spacer = Math.max(0, layout.viewport - layout.offset - (GRID_HEADER_H + current.length * ROW_H + BOTTOM_GAP) * rem);
+  const gridHeight = layout.viewport > 0
+    ? Math.max(MIN_GRID_HEIGHT, Math.round(layout.viewport - layout.offset - BOTTOM_GAP * rem))
+    : undefined;
+  // Préférence « en bas de l'écran » : un espace pose le départ en bas de la zone.
+  // « Sous la recherche » : pas d'espace, la grille démarre juste sous la recherche.
+  const spacer = gridPosition === 'top' || gridHeight === undefined
+    ? 0
+    : Math.max(0, gridHeight - (GRID_HEADER_H + current.length * ROW_H) * rem - SCROLLBAR_ALLOWANCE);
   // Compact selon la hauteur visible (et plus seulement selon la largeur)
   const compact = screen === 'play' && layout.viewport > 0 && layout.viewport < COMPACT_BELOW;
   const rows = current.length ? [...current, ...previous] : [];
@@ -712,6 +727,7 @@ export default function InfiniteMode() {
               rowKey={rowKey}
               cellProps={cellProps}
               topSpacer={spacer}
+              height={gridHeight}
               scrollResetKey={current.length > 0 ? `${run?.level}-${current.length}` : undefined}
             />
           )}
