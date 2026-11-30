@@ -68,3 +68,19 @@ body {
   .endless-fade-out { transition: none; }
   .endless-pop, .endless-shake { animation: none; }
 }
+
+/* ── Grilles (Cubeur, Compétition, Mode infini) : plus larges que le bloc central ──
+ * La zone qui défile sort du bloc central et prend toute la largeur de l'écran,
+ * moins une marge de chaque côté. À partir de md, la marge suit les carrés décoratifs
+ * (SideBlocks : largeur clamp(80px, 10vw, 140px), décalage clamp(8px, 1.2vw, 18px)) :
+ * la grille couvre le carré intérieur et mord un peu sur le 2e.
+ */
+.grid-bleed {
+  --grid-gutter: 0.75rem;
+  margin-inline: calc(50% - 50vw + var(--grid-gutter));
+}
+@media (min-width: 768px) {
+  .grid-bleed {
+    --grid-gutter: clamp(51px, 6.6vw, 94px);
+  }
+}

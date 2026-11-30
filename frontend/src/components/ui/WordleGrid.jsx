@@ -19,7 +19,11 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
 
   return (
     <div className="overflow-visible">
-      <div ref={scrollerRef} className="overflow-x-auto pb-10">
+      {/* grid-bleed : la zone dépasse du bloc central (cf. index.css) ;
+          flex + min-w-0 : centrée si elle tient en entier, sinon elle défile.
+          Pas de transform ici : les bulles des cases sont en position: fixed. */}
+      <div className="grid-bleed flex justify-center">
+      <div ref={scrollerRef} className="min-w-0 max-w-full overflow-x-auto pb-10">
         <div
           className="grid gap-x-1 gap-y-1"
           style={{ gridTemplateColumns: gridTemplate }}
@@ -72,6 +76,7 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
           })}
 
         </div>
+      </div>
       </div>
     </div>
   );
