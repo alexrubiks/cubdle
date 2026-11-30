@@ -73,3 +73,36 @@ class ReconcileDoneTests(TestCase):
         Score.objects.create(user=self.user, game=self.location, score=80, date=DAY)
         call_command("reconcile_progress", stdout=open("/dev/null", "w"))
         self.assertTrue(DailyProgress.objects.get(user=self.user, date=DAY).location_done)
+
+
+class RefreshPodiumScoresTests(TestCase):
+    """Anciennes propositions (avant le 27/11) : moyenne 0 en Best of -> « DNF »."""
+
+    def test_best_of_final_rescored_as_single(self):
+        user = User.objects.create(wca_id="2008MART01", pseudo="Alice")
+        event = Event.objects.get_or_create(slug="333fm", defaults={"name": "FMC"})[0]
+        comp = Competition.objects.create(
+            wca_id="CDF2", name="CDF", month="1", year="2015", day_count=2,
+            latitude=48.8, longitude=2.3, date_from=date(2015, 1, 1), is_championship=True,
+        )
+        people = []
+        for i in range(3):
+            c = Cubeur.objects.create(wca_id=f"2011FMC{i:03d}", first_name=f"F{i}", last_name=f"M{i}", wca_year=2011)
+            ChampionshipResult.objects.create(competition=comp, cubeur=c, event=event, position=i + 1, best=25 + i, average=0)
+            people.append(c)
+        DailyChallenge.objects.create(
+            date=DAY, cubeur=people[0], competition=comp, ranking_cubeur=people[0], ranking_event=event,
+            podium_competition=comp, podium_event=event, location_competition=comp,
+        )
+        old = [{"id": people[0].id, "correct": True, "position": 1, "score": 0}]
+        DailyProgress.objects.create(user=user, date=DAY, podium_guesses=old)
+
+        client = APIClient()
+        token = AccessToken(); token["user_id"] = user.id
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        with at_paris(2026, 12, 1):
+            data = client.get(f"/api/progress/?date={DAY}").data
+        self.assertEqual(data["podium_guesses"][0]["score"], 25)
+        self.assertEqual(data["podium_guesses"][0]["score_type"], "single")
+        saved = DailyProgress.objects.get(user=user, date=DAY).podium_guesses[0]
+        self.assertEqual((saved["score"], saved["score_type"]), (25, "single"))

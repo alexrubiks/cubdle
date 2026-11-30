@@ -231,6 +231,17 @@ function mergeProgress(local, remote) {
       : local[field];
   }
 
+  // Podium : à nombre égal, la version du serveur gagne si c'est la seule à avoir les
+  // types de score (scores recalculés côté serveur, ex. « DNF » des finales en Best of)
+  const staleScore = (g) => g && typeof g === "object" && g.score != null && g.score_type == null;
+  if (
+    (remote.podium_guesses?.length ?? 0) === (local.podium_guesses?.length ?? 0)
+    && local.podium_guesses?.some(staleScore)
+    && !remote.podium_guesses?.some(staleScore)
+  ) {
+    merged.podium_guesses = remote.podium_guesses;
+  }
+
   merged.location_guess = Object.keys(local.location_guess || {}).length
     ? local.location_guess
     : remote.location_guess;
