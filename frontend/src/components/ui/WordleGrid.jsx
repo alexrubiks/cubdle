@@ -38,16 +38,29 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
           {topSpacer > 0 && <div style={{ gridColumn: '1 / -1', height: topSpacer }} />}
 
           {/* ── HEADER ── */}
-          {columns.map(col => (
+          {framed ? (
+            /* Zone à hauteur fixe : en-tête = une seule bande pleine collée en haut, qui couvre
+               aussi les espaces entre colonnes et sous l'en-tête (les lignes passent dessous) */
             <div
-              key={col.key}
-              className={`flex flex-col items-center justify-center ${
-                framed ? 'sticky top-0 z-20 bg-cubdle-background shadow-[0.25rem_0_0_0_#0088f7]' : ''
-              }`}
+              className="sticky top-0 z-20 grid gap-x-1 pb-1 -mb-1 bg-cubdle-background shadow-[0_-0.25rem_0_0_#0088f7]"
+              style={{ gridColumn: '1 / -1', gridTemplateColumns: gridTemplate }}
             >
-              {col.header}
+              {columns.map(col => (
+                <div key={col.key} className="flex flex-col items-center justify-center">
+                  {col.header}
+                </div>
+              ))}
             </div>
-          ))}
+          ) : (
+            columns.map(col => (
+              <div
+                key={col.key}
+                className="flex flex-col items-center justify-center"
+              >
+                {col.header}
+              </div>
+            ))
+          )}
 
           {/* ── ROWS ── */}
           {guesses.map((guess, i) => {
