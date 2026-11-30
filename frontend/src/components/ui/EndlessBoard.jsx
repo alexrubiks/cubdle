@@ -37,7 +37,7 @@ export default function EndlessBoard({ limit = null, compact = false }) {
     <div className="flex flex-col">
       {shown.map((row) => (
         <div
-          key={row.pseudo}
+          key={row.user_id ?? row.pseudo}
           className={`
             flex items-center justify-between gap-3 rounded-lg font-body text-base
             ${compact ? "px-3 py-1.5 mb-1.5" : "px-4 py-2 mb-2 max-[425px]:px-3"}

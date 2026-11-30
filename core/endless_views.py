@@ -269,6 +269,7 @@ def endless_leaderboard(request):
             rank, previous = i, key
         rows.append({
             "rank": rank,
+            "user_id": run.user_id,
             "pseudo": run.user.pseudo,
             "is_supporter": run.user.is_supporter,
             "is_creator": run.user.is_creator,

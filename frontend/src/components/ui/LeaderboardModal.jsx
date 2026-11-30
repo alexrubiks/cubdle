@@ -579,7 +579,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
           ) : pointsMode ? (
             pointRows.map((row) => (
               <Row
-                key={row.pseudo}
+                key={row.user_id ?? row.pseudo}
                 rank={row.rank}
                 pseudo={row.pseudo}
                 isMe={row.is_me}
