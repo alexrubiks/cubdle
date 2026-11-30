@@ -80,3 +80,10 @@ body {
   --grid-gutter: calc(clamp(8px, 1.2vw, 18px) + clamp(80px, 10vw, 140px) * 0.472);
   margin-inline: calc(50% - 50vw + var(--grid-gutter));
 }
+/* Téléphones : la grille va jusqu'au milieu du carré extérieur (2 carrés et demi couverts).
+ * Sous 768 px, les carrés font 80 px (décalage 8 px) : 8 + 80 × 15/108 ≈ 19 px. */
+@media (max-width: 767px) {
+  .grid-bleed {
+    --grid-gutter: calc(clamp(8px, 1.2vw, 18px) + clamp(80px, 10vw, 140px) * 0.139);
+  }
+}
