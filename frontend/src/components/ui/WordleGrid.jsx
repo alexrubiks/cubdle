@@ -27,7 +27,7 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
       <div className="grid-bleed flex justify-center">
       <div
         ref={scrollerRef}
-        className={`min-w-0 max-w-full overflow-x-auto pb-10 ${framed ? 'overflow-y-auto overscroll-contain' : ''}`}
+        className={`min-w-0 max-w-full overflow-x-auto pb-10 ${framed ? 'overflow-y-auto' : ''}`}
         style={framed ? { height } : undefined}
       >
         <div
