@@ -1,3 +1,4 @@
+import { Crown } from 'lucide-react';
 export const HOW_TO_PLAY_CONTENT = {
   general: {
     title: "Comment jouer à Cubdle",
@@ -21,7 +22,7 @@ export const HOW_TO_PLAY_CONTENT = {
         <br /><br />
         Connecte-toi avec ton compte WCA pour <strong>sauvegarder ta progression</strong> et <strong>apparaître dans les classements</strong>. Chaque jeu te rapporte de <strong>10 à 100 points</strong> selon ta place du jour ; ils s'additionnent sur la <strong>semaine</strong> et le <strong>mois</strong>.
         <br /><br />
-        👑 Le gagnant de la semaine porte la <strong>couronne</strong> toute la semaine suivante.
+        <Crown size={16} strokeWidth={2.5} className="inline -mt-1 text-black fill-cubdle-yellow" aria-hidden="true" /> Le gagnant de la semaine porte la <strong>couronne</strong> toute la semaine suivante.
         <br />
         🔥 Termine les 6 jeux chaque jour pour faire grimper ta <strong>streak</strong>.
         <br /><br />

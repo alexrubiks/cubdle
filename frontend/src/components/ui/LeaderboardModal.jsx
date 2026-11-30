@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Trophy, Lock, ChevronLeft, ChevronRight, History, Coins, Infinity as InfinityIcon } from 'lucide-react';
+import { X, Trophy, Lock, Crown, ChevronLeft, ChevronRight, History, Coins, Infinity as InfinityIcon } from 'lucide-react';
 import { API_URLS } from '../../utils';
 import { isLaunched, getParisToday, addDays, formatDateFr, ARCHIVE_START } from '../../utils/dates';
 import { loadProgress } from '../../utils/localProgress';
@@ -254,10 +254,10 @@ function CrownBadge() {
         }}
         aria-label="Gagnant de la semaine dernière"
         title="Gagnant de la semaine dernière"
-        className="flex h-[22px] w-[22px] items-center justify-center text-[1.25rem] leading-none transition-transform hover:scale-110 max-[425px]:h-[18px] max-[425px]:w-[18px] max-[425px]:text-[1rem]"
+        className="block leading-none transition-transform hover:scale-110"
       >
-        {/* Boîte de la taille des autres badges : l'emoji y est centré comme le cœur et le cube */}
-        👑
+        {/* Icône (pas d'emoji) : même rendu sur tous les appareils, même style que le cœur */}
+        <Crown size={22} strokeWidth={2.5} className="text-black fill-cubdle-yellow max-[425px]:h-[18px] max-[425px]:w-[18px]" />
       </button>
       {open && (
         <span className="absolute left-[calc(100%+6px)] top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-lg bg-black px-2 py-1 font-body text-[0.6875rem] font-bold text-white">
