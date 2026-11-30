@@ -44,6 +44,7 @@ from .dates import (
     today as paris_today,
 )
 from .leaderboards import GAME_SORT_ORDER, crowned_user_ids, effective_score, game_points, general_leaderboard, streak_for_user
+from .reconcile import reconcile_done
 from .score_repair import ensure_scores, score_timing
 from .progress import (
     client_skipped,
@@ -1381,12 +1382,16 @@ def daily_progress(request):
             progress = DailyProgress.objects.select_for_update().get(user=request.user, date=day)
             merge_progress(progress, request.data, single_ranking=is_launched())
             progress.save()
+            # Filet de sécurité inverse : Score déjà là ou podium complet => terminé
+            reconcile_done(progress)
             # Filet de sécurité : un jeu terminé doit avoir son Score, même si
             # l'envoi du score s'est perdu en route.
             ensure_scores(progress)
         return Response(serialize_progress(progress))
 
     progress = get_daily_progress(request.user, day)
+    # Score déjà là ou podium complet => terminé (progression perdue en route)
+    reconcile_done(progress)
     return Response(serialize_progress(progress))
 
 
@@ -1447,6 +1452,7 @@ def sync_daily_progress(request):
 
     # Même filet de sécurité qu'à la sauvegarde (ex. partie jouée déconnecté, puis connexion)
     ensure_scores(progress)
+    reconcile_done(progress)
 
     return Response(serialize_progress(progress))
 
@@ -1586,10 +1592,17 @@ def progress_summary(request):
         "podium": "podium_done", "nr": "nr_done", "location": "location_done",
     }
     rows = DailyProgress.objects.filter(user=request.user, date__gte=ARCHIVE_START).values("date", *done_fields.values())
-    return Response({
-        str(row["date"]): [slug for slug, field in done_fields.items() if row[field]]
+    summary = {
+        str(row["date"]): {slug for slug, field in done_fields.items() if row[field]}
         for row in rows
-    })
+    }
+    # Un jeu qui a un Score est terminé, même si la progression s'est perdue
+    scores = Score.objects.filter(user=request.user, date__gte=ARCHIVE_START).values_list("date", "game__slug")
+    for day, slug in scores:
+        if slug in done_fields:
+            summary.setdefault(str(day), set()).add(slug)
+    order = list(done_fields)
+    return Response({day: sorted(games, key=order.index) for day, games in summary.items()})
 
 
 @api_view(["GET"])
