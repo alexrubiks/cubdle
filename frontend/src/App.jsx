@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useMemo } from 'react';
 import { UserContext } from './utils/userContext';
+import { useVersionCheck } from './utils/useVersionCheck';
 import { decodeJWT } from './components/auth/jwt';
 import Home from './pages/Home';
 import GuessCubeur from './pages/GuessCubeur';
@@ -48,6 +49,7 @@ export default function App() {
   }), [user]);
 
   const today = useParisToday();
+  useVersionCheck();
   const location = useLocation();
 
   // Titre de l'onglet selon la page (l'accueil garde celui d'index.html, utilisé par Google)

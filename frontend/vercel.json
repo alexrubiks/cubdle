@@ -4,6 +4,12 @@
   ],
   "headers": [
     {
+      "source": "/version.json",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    },
+    {
       "source": "/((?!assets/|events-icons/|favicon|apple-touch-icon|cubdle-favicon|og-image|robots\\.txt|sitemap\\.xml|site\\.webmanifest).+)",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex" }
