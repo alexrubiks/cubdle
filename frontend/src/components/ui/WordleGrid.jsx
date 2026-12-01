@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Options (mode infini) :
@@ -7,7 +7,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
  * - une ligne { fullRow: true, content, className, style } occupe toute la largeur
  * - topSpacer : espace (px) au-dessus de l'en-tête, qui reste ainsi collé aux lignes
  * - scrollResetKey : quand cette valeur change, la grille revient en glissant en haut à gauche
- * - height : hauteur fixe (px) -> zone qui défile seule dans les deux sens, en-tête collé en haut
+ * - height : hauteur fixe (px) -> zone qui défile seule dans les deux sens. L'en-tête (transparent)
+ *   suit les lignes puis reste en haut ; les lignes sont coupées juste sous lui en montant.
  */
 export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpacer = 0, scrollResetKey, height }) {
   const scrollerRef = useRef(null);
@@ -16,12 +17,36 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
     scrollerRef.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
   }, [scrollResetKey]);
   const framed = height !== undefined;
-  // En-tête « collé » (on a défilé sous lui) : c'est seulement là qu'il cache l'espace en dessous,
-  // pour ne pas couper au repos le badge Départ/Starter qui dépasse au-dessus de la 1re ligne.
-  const [stuck, setStuck] = useState(false);
-  const onScroll = framed
-    ? (e) => setStuck(e.currentTarget.scrollTop > topSpacer + 1)
-    : undefined;
+
+  /* Zone à hauteur fixe : l'en-tête est dessiné par-dessus la zone (overlay, hors du défilement),
+     à la place d'un en-tête invisible resté dans la grille (placeholder, qui garde la mise en page).
+     Il suit le placeholder puis s'arrête en haut ; la zone est coupée (clip-path) juste sous lui,
+     donc les lignes disparaissent en montant au lieu de passer derrière un fond. */
+  const placeholderRef = useRef(null);
+  const overlayRef = useRef(null);
+  const overlayInnerRef = useRef(null);
+  const syncHeader = useCallback(() => {
+    const scroller = scrollerRef.current;
+    const placeholder = placeholderRef.current;
+    const overlay = overlayRef.current;
+    const inner = overlayInnerRef.current;
+    if (!scroller || !placeholder || !overlay || !inner) return;
+    const top = Math.max(0, placeholder.offsetTop - scroller.scrollTop);
+    const bottom = top + placeholder.offsetHeight;
+    inner.style.transform = `translate(${-scroller.scrollLeft}px, ${top}px)`;
+    overlay.style.width = `${scroller.clientWidth}px`;
+    overlay.style.height = `${bottom}px`;
+    scroller.style.clipPath = `inset(${bottom}px 0 0 0)`;
+  }, []);
+  useLayoutEffect(() => {
+    if (framed) syncHeader();
+  });
+  useEffect(() => {
+    if (!framed || !scrollerRef.current) return undefined;
+    const observer = new ResizeObserver(syncHeader);
+    observer.observe(scrollerRef.current);
+    return () => observer.disconnect();
+  }, [framed, syncHeader]);
   const [openedCell, setOpenedCell] = useState(null);
   const gridTemplate = columns.map(col => col.width).join(' ');
 
@@ -31,11 +56,23 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
           flex + min-w-0 : centrée si elle tient en entier, sinon elle défile.
           Pas de transform ici : les bulles des cases sont en position: fixed. */}
       <div className="grid-bleed flex justify-center">
+      <div className="relative min-w-0 max-w-full flex">
+      {framed && (
+        <div ref={overlayRef} className="absolute left-0 top-0 z-20 overflow-hidden pointer-events-none">
+          <div ref={overlayInnerRef} className="grid gap-x-1 w-max" style={{ gridTemplateColumns: gridTemplate }}>
+            {columns.map(col => (
+              <div key={col.key} className="flex flex-col items-center justify-center">
+                {col.header}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div
         ref={scrollerRef}
-        className={`min-w-0 max-w-full overflow-x-auto pb-10 ${framed ? 'overflow-y-auto' : ''}`}
+        className={`min-w-0 max-w-full overflow-x-auto pb-10 ${framed ? 'relative overflow-y-auto' : ''}`}
         style={framed ? { height } : undefined}
-        onScroll={onScroll}
+        onScroll={framed ? syncHeader : undefined}
       >
         <div
           className="grid gap-x-1 gap-y-1"
@@ -46,15 +83,12 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
 
           {/* ── HEADER ── */}
           {framed ? (
-            /* Zone à hauteur fixe : en-tête = une seule bande pleine collée en haut, qui couvre
-               aussi les espaces entre colonnes. mb-1 : avec gap-y-1, 8 px sous l'en-tête pour le
-               badge Départ/Starter (-top-2) ; une fois collé, l'ombre basse couvre ces 8 px. */
+            /* Placeholder invisible (l'en-tête visible est l'overlay). mb-1 : avec gap-y-1, 8 px
+               sous l'en-tête pour le badge Départ/Starter (-top-2), au-dessus de la coupe. */
             <div
-              className={`sticky top-0 z-20 grid gap-x-1 mb-1 bg-cubdle-background ${
-                stuck
-                  ? 'shadow-[0_-0.25rem_0_0_#0088f7,0_0.5rem_0_0_#0088f7]'
-                  : 'shadow-[0_-0.25rem_0_0_#0088f7]'
-              }`}
+              ref={placeholderRef}
+              aria-hidden="true"
+              className="invisible grid gap-x-1 mb-1"
               style={{ gridColumn: '1 / -1', gridTemplateColumns: gridTemplate }}
             >
               {columns.map(col => (
@@ -109,6 +143,7 @@ export default function WordleGrid({ columns, guesses, rowKey, cellProps, topSpa
           })}
 
         </div>
+      </div>
       </div>
       </div>
     </div>
