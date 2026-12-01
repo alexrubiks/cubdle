@@ -106,9 +106,14 @@ def endless_hint(run):
     return build_hint(_name(run.target), len(run.guesses), first_at=endless.HINT_FIRST_AT, every=endless.HINT_EVERY)
 
 
+def _reached_at(run):
+    """Moment où la partie a atteint son niveau (anciennes parties : fin, sinon début)."""
+    return run.level_reached_at or run.ended_at or run.started_at
+
+
 def _best_key(run):
-    """Meilleure partie : le plus de cubeurs trouvés, puis le moins d'erreurs, puis la plus ancienne."""
-    return (-run.found_count, run.errors_total, run.started_at)
+    """Meilleure partie : le plus de cubeurs trouvés, puis le premier à avoir atteint ce niveau."""
+    return (-run.found_count, _reached_at(run))
 
 
 def _tokens_payload(player):
@@ -225,6 +230,7 @@ def endless_guess(request):
             }]
 
             run.found_count += 1
+            run.level_reached_at = timezone.now()
             run.lives = min(endless.MAX_LIVES, run.lives + 1)
             run.base = target
             run.guesses = []
@@ -262,11 +268,9 @@ def endless_leaderboard(request):
             best_by_user[run.user_id] = run
 
     ordered = sorted(best_by_user.values(), key=_best_key)
-    rows, rank, previous = [], 0, None
-    for i, run in enumerate(ordered, start=1):
-        key = (run.found_count, run.errors_total)
-        if key != previous:  # ex æquo : même rang (à la WCA)
-            rank, previous = i, key
+    rows = []
+    # Départage par date (premier à atteindre le niveau) : pas d'ex æquo
+    for rank, run in enumerate(ordered, start=1):
         rows.append({
             "rank": rank,
             "user_id": run.user_id,

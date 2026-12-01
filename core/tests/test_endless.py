@@ -1,3 +1,5 @@
+from django.utils import timezone
+from datetime import timedelta
 from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 
@@ -287,6 +289,7 @@ class EndlessApiTests(TestCase):
     def test_state_shows_best_and_resumes_active_run(self):
         self.play()
         self.guess(self.active().target_id)
+        self.assertIsNotNone(self.active().level_reached_at)  # départage du classement
         self.guess(self.wrong_id(self.active()))
         data = self.client_for(self.alice).get("/api/endless/").data
         self.assertEqual(data["best"], {"found_count": 1, "errors_total": 1})
@@ -299,16 +302,19 @@ class EndlessApiTests(TestCase):
 
     def test_leaderboard_best_run_per_player(self):
         target = self.cubeurs[0]
-        def run(user, found, errors):
+        base = timezone.now()
+        def run(user, found, errors, minutes):
             EndlessRun.objects.create(user=user, status="lost", lives=0, found_count=found,
-                                      errors_total=errors, target=target, targets=[target.id])
+                                      errors_total=errors, target=target, targets=[target.id],
+                                      level_reached_at=base + timedelta(minutes=minutes))
         carol = User.objects.create(wca_id="2010ROUX01", pseudo="Carol")
-        run(self.alice, 3, 2); run(self.alice, 5, 9)   # meilleure : 5
-        run(self.bob, 5, 4)                            # 5 aussi, moins d'erreurs
-        run(carol, 5, 4)                               # ex æquo avec Bob
-        run(carol, 0, 10)
+        run(self.alice, 3, 2, 0); run(self.alice, 5, 0, 30)   # meilleure : 5, atteint en dernier
+        run(self.bob, 5, 9, 10)                               # 5 aussi, atteint en premier
+        run(carol, 5, 4, 20)
+        run(carol, 0, 10, 0)
         rows = self.client_for(self.alice).get("/api/endless/leaderboard/").data
+        # Niveau, puis date : les erreurs ne comptent plus, pas d'ex æquo
         self.assertEqual([(x["rank"], x["pseudo"], x["found_count"]) for x in rows],
-                         [(1, "Bob", 5), (1, "Carol", 5), (3, "Alice", 5)])
+                         [(1, "Bob", 5), (2, "Carol", 5), (3, "Alice", 5)])
         self.assertTrue(rows[0]["is_supporter"])
         self.assertTrue(rows[2]["is_me"])

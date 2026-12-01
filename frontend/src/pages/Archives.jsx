@@ -6,15 +6,19 @@ import { loadProgress } from '../utils/localProgress';
 import { doneLabel } from '../utils/scoreLabels';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import { API_URLS } from '../utils';
-import { ARCHIVE_START, ARCHIVE_DELAY_DAYS, addDays, formatDateFr, getLastArchiveDate, getParisToday } from '../utils/dates';
-import { archiveGames, archivePath } from '../utils/games';
+import { ARCHIVE_START, ARCHIVE_DELAY_DAYS, addDays, formatDateFr, getLastArchiveDate, getParisToday, isLaunched } from '../utils/dates';
+import { GAMES, archiveGames, archivePath } from '../utils/games';
 import { getLocalDoneByDate } from '../utils/localProgress';
 
 /*
  * Anciens défis : calendrier continu (une ligne = une semaine), scrollable,
- * du 1er août 2026 jusqu'à la semaine du premier jour pas encore disponible.
+ * du 1er août 2026 jusqu'à la fin de la semaine en cours.
  * Couleur d'une case : rouge = rien fait, orange = au moins un jeu,
- * jaune = il en manque un, vert = tout fait, gris + cadenas = pas encore disponible.
+ * jaune = il en manque un, vert = tout fait.
+ * - jours rejouables (J-10 et avant) : cliquables, jeux « en décalé » ;
+ * - 9 derniers jours : leur couleur + un cadenas (rejouables plus tard) ;
+ * - aujourd'hui : accessible, mène aux jeux du jour ;
+ * - jours suivants : grisés.
  * Les parties jouées ici sont "en décalé" : hors classement.
  */
 
@@ -48,8 +52,8 @@ function cellColor(done, total) {
 export default function Archives() {
   const today = getParisToday();
   const lastPlayable = getLastArchiveDate(today);
-  // On s'arrête à la fin de la semaine du premier jour pas encore disponible
-  const weeks = useMemo(() => buildWeeks(ARCHIVE_START, addDays(lastPlayable, 1)), [lastPlayable]);
+  // Jusqu'à la fin de la semaine en cours
+  const weeks = useMemo(() => buildWeeks(ARCHIVE_START, today), [today]);
 
   const [selected, setSelected] = useState(lastPlayable);
   const [doneByDate, setDoneByDate] = useState(() => getLocalDoneByDate());
@@ -79,7 +83,13 @@ export default function Archives() {
   }, []);
 
   const isPlayable = (d) => d >= ARCHIVE_START && d <= lastPlayable;
-  const selectedGames = archiveGames(selected);
+  const isLocked = (d) => d > lastPlayable && d < today;   // passé, pas encore rejouable
+  const isToday = selected === today;
+  // Jeux joués ce jour-là (couleur) : rejouables en archive, sinon tous ceux du jour
+  const dayGames = (d) => (isPlayable(d)
+    ? archiveGames(d)
+    : GAMES.filter((g) => !g.launchOnly || isLaunched(d)));
+  const selectedGames = isToday ? dayGames(today) : archiveGames(selected);
 
   return (
     <div className="flex flex-col items-center px-5 pt-[clamp(8px,2vh,20px)] pb-8">
@@ -117,29 +127,28 @@ export default function Archives() {
                       if (d < ARCHIVE_START) return <div key={d} />;
 
                       const label = formatDateFr(d, { weekday: 'long', day: 'numeric', month: 'long' });
-                      if (!isPlayable(d)) {
-                        return (
-                          <div
-                            key={d}
-                            title={`${label} — disponible le ${formatDateFr(addDays(d, ARCHIVE_DELAY_DAYS), { day: 'numeric', month: 'long' })}`}
-                            className="mx-auto flex aspect-square w-[88%] items-center justify-center rounded-md bg-black/10 text-black/30"
-                          >
-                            <Lock size={12} strokeWidth={2.5} />
-                          </div>
-                        );
+                      // Jours à venir : grisés, sans cadenas
+                      if (d > today) {
+                        return <div key={d} className="mx-auto aspect-square w-[88%] rounded-md bg-black/10" />;
                       }
 
-                      const games = archiveGames(d);
+                      const games = dayGames(d);
                       const done = games.filter((g) => doneByDate[d]?.includes(g.slug)).length;
+                      const locked = isLocked(d);
                       return (
                         <button
                           key={d}
                           onClick={() => setSelected(d)}
-                          title={`${label} — ${done}/${games.length} jeux terminés`}
-                          className={`mx-auto aspect-square w-[88%] rounded-md transition-transform hover:scale-110
+                          title={locked
+                            ? `${label} — rejouable le ${formatDateFr(addDays(d, ARCHIVE_DELAY_DAYS), { day: 'numeric', month: 'long' })}`
+                            : `${label} — ${done}/${games.length} jeux terminés`}
+                          className={`relative mx-auto flex aspect-square w-[88%] items-center justify-center rounded-md transition-transform hover:scale-110
                             ${cellColor(done, games.length)}
+                            ${d === today ? 'border-2 border-black' : ''}
                             ${d === selected ? 'scale-110 ring-2 ring-black ring-offset-2 ring-offset-[#FDFBD4]' : ''}`}
-                        />
+                        >
+                          {locked && <Lock size={12} strokeWidth={2.5} className="text-black/60" />}
+                        </button>
                       );
                     })}
                   </div>
@@ -149,11 +158,22 @@ export default function Archives() {
           </div>
         </div>
 
-        {/* ── JEUX DU JOUR SÉLECTIONNÉ ── */}
-        {isPlayable(selected) && (
+        {/* ── JOUR PASSÉ PAS ENCORE REJOUABLE ── */}
+        {isLocked(selected) && (
+          <div className="flex flex-col items-center gap-1 text-center">
+            <h2 className="font-body font-bold text-white first-letter:uppercase">{formatDateFr(selected)}</h2>
+            <p className="flex items-center gap-1.5 font-body text-sm text-white/70">
+              <Lock size={14} strokeWidth={2.5} />
+              Rejouable à partir du {formatDateFr(addDays(selected, ARCHIVE_DELAY_DAYS), { day: 'numeric', month: 'long' })}
+            </p>
+          </div>
+        )}
+
+        {/* ── JEUX DU JOUR SÉLECTIONNÉ (ancien défi, ou aujourd'hui : jeux du jour normaux) ── */}
+        {(isPlayable(selected) || isToday) && (
           <div className="flex flex-col gap-2">
             <h2 className="text-center font-body font-bold text-white first-letter:uppercase">
-              {formatDateFr(selected)}
+              {isToday ? "Aujourd'hui" : formatDateFr(selected)}
             </h2>
             {selectedGames.map((g) => {
               const done = doneByDate[selected]?.includes(g.slug);
@@ -162,7 +182,7 @@ export default function Archives() {
               return (
                 <Link
                   key={g.slug}
-                  to={archivePath(selected, g.slug)}
+                  to={isToday ? g.path : archivePath(selected, g.slug)}
                   className={`relative overflow-hidden flex items-center gap-3 rounded-xl border-4 border-black ${g.color} px-3 py-2 transition-transform hover:scale-[1.02] active:scale-95`}
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-black bg-white">

@@ -49,7 +49,7 @@ export const HOW_TO_PLAY_CONTENT = {
         <br /><br />
         🪙 Tu as <strong>3 jetons de partie</strong> : lancer une partie en coûte un, et tu en regagnes un <strong>toutes les heures</strong>. Une seule partie à la fois : en relancer une termine celle en cours.
         <br /><br />
-        🏆 Le classement retient ta <strong>meilleure partie</strong> : le niveau le plus haut, puis le moins d'erreurs. Le mode infini est réservé aux joueurs connectés.
+        🏆 Le classement retient ta <strong>meilleure partie</strong> : le niveau le plus haut ; à égalité, le premier à l'avoir atteint. Le mode infini est réservé aux joueurs connectés.
       </>
     ),
   },

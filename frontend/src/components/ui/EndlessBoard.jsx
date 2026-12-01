@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import UserBadge from './UserBadge';
-import { fetchEndlessLeaderboard, isLoggedIn, levelReached, plural } from '../../utils/endless';
+import { fetchEndlessLeaderboard, isLoggedIn, levelReached } from '../../utils/endless';
 
 /** Classement du mode infini : la meilleure partie de chaque joueur. */
 export default function EndlessBoard({ limit = null, compact = false }) {
@@ -51,9 +51,6 @@ export default function EndlessBoard({ limit = null, compact = false }) {
                 <UserBadge creator={row.is_creator} supporter={row.is_supporter} />
                 <span className="truncate leading-tight pt-px">{row.pseudo}</span>
               </span>
-              {!compact && (
-                <span className="text-xs text-black/50 max-[425px]:text-[0.625rem]">{plural(row.errors_total, 'erreur')}</span>
-              )}
             </div>
           </div>
           <span className="shrink-0 font-title font-extrabold text-base max-[425px]:text-sm">

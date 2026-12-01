@@ -69,7 +69,7 @@ const GAMES = [
     slug: "location",
     color: "bg-cubdle-purple",
     label: "Localisation",
-    shortLabel: "Local",
+    shortLabel: "Loc",
     to: "/location",
     unit: "",
     scoreLabels: { 5000: "PERFECT" },
@@ -465,7 +465,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
         {/* PÉRIODE + SÉLECTEUR (communs à tous les onglets, sauf le mode infini) */}
         {infini ? (
           <p className="mt-4 max-[425px]:mt-3 text-center font-body text-xs text-black/60">
-            Meilleure partie de chaque joueur : le niveau le plus haut, puis le moins d'erreurs.
+            Meilleure partie de chaque joueur : le niveau le plus haut ; à égalité, le premier à l'avoir atteint.
           </p>
         ) : (
         <div className="mt-4 max-[425px]:mt-3 flex flex-col items-center gap-2">

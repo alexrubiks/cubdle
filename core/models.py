@@ -294,7 +294,9 @@ class EndlessRun(models.Model):
 
     lives = models.PositiveSmallIntegerField()
     found_count = models.PositiveIntegerField(default=0)   # = score de la partie
-    errors_total = models.PositiveIntegerField(default=0)  # départage du classement
+    errors_total = models.PositiveIntegerField(default=0)
+    # Moment où le niveau actuel a été atteint (dernier cubeur trouvé) : départage du classement
+    level_reached_at = models.DateTimeField(null=True, blank=True)
 
     # Cubeur à deviner : tiré seulement après le starter (vide tant qu'il n'est pas donné)
     target = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")

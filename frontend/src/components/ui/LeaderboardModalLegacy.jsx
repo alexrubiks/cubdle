@@ -50,7 +50,7 @@ const GAMES = [
   { 
     slug: "location", 
     label: "Localisation", 
-    shortLabel: "Local",
+    shortLabel: "Loc",
     unit: "",
     scoreLabels: { 5000: "PERFECT" }
   },
