@@ -41,7 +41,7 @@ export default function EndlessBoard({ limit = null, compact = false }) {
           className={`
             flex items-center justify-between gap-3 rounded-lg font-body text-base
             ${compact ? "px-3 py-1.5 mb-1.5" : "px-4 py-2 mb-2 max-[425px]:px-3"}
-            ${row.is_me ? "bg-cubdle-yellow/50 ring-2 ring-black" : "bg-black/5"}
+            ${row.is_me ? "bg-cubdle-yellow/50 ring-2 ring-inset ring-black" : "bg-black/5"}
           `}
         >
           <div className="flex items-center gap-3 max-[425px]:gap-2 min-w-0">
@@ -49,7 +49,7 @@ export default function EndlessBoard({ limit = null, compact = false }) {
             <div className="flex flex-col min-w-0">
               <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
                 <UserBadge creator={row.is_creator} supporter={row.is_supporter} />
-                <span className="truncate leading-none pt-[3px] max-[425px]:pt-px">{row.pseudo}</span>
+                <span className="truncate leading-tight pt-px">{row.pseudo}</span>
               </span>
               {!compact && (
                 <span className="text-xs text-black/50 max-[425px]:text-[0.625rem]">{plural(row.errors_total, 'erreur')}</span>
