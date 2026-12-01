@@ -186,6 +186,9 @@ def serialize_user(user, played=None, best=None, player=None):
         "is_creator": user.is_creator,
         "created_at": user.created_at,
         "days_played": (played or {}).get("days", 0),
+        # En direct : au moins un score joué le jour J ; rattrapés : tous les scores en retard
+        "days_live": (played or {}).get("live", 0),
+        "days_late": (played or {}).get("days", 0) - (played or {}).get("live", 0),
         "last_played": (played or {}).get("last"),
         "endless_best_level": best + 1 if best is not None else None,
         "endless_tokens": _tokens(player),
@@ -206,6 +209,11 @@ def admin_users(request):
         for row in Score.objects.filter(date__gte=ARCHIVE_START).values("user_id")
         .annotate(days=Count("date", distinct=True), last=Max("date"))
     }
+    live = Score.objects.filter(date__gte=ARCHIVE_START, is_late=False).values("user_id") \
+        .annotate(days=Count("date", distinct=True))
+    for row in live:
+        if row["user_id"] in played:
+            played[row["user_id"]]["live"] = row["days"]
     best = dict(counted(EndlessRun.objects.all()).values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
 
     players = {p.user_id: p for p in EndlessPlayer.objects.all()}

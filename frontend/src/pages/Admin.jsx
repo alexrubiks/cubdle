@@ -291,6 +291,7 @@ function PlayerRow({ user, onChange }) {
         <span className="font-body text-[0.6875rem] text-black/50">
           <a href={`https://www.worldcubeassociation.org/persons/${user.wca_id}`} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">{user.wca_id}</a>
           {' · '}{user.days_played} jour{user.days_played > 1 ? 's' : ''} joué{user.days_played > 1 ? 's' : ''}
+          {user.days_played > 0 && ` (${user.days_live ?? 0} en direct · ${user.days_late ?? 0} rattrapé${(user.days_late ?? 0) > 1 ? 's' : ''})`}
           {user.last_played && ` · dernier : ${short(String(user.last_played))}`}
           {user.endless_best_level && ` · ∞ niv. ${user.endless_best_level}`}
         </span>

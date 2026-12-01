@@ -85,6 +85,9 @@ class AdminApiTests(TestCase):
         rows = client.get("/api/admin/users/").data
         alice = next(r for r in rows if r["pseudo"] == "Alice")
         self.assertEqual((alice["days_played"], alice["endless_best_level"]), (2, 7))
+        self.assertEqual((alice["days_live"], alice["days_late"]), (2, 0))
+        bob = next(r for r in rows if r["pseudo"] == "Bob")
+        self.assertEqual((bob["days_played"], bob["days_live"], bob["days_late"]), (2, 1, 1))  # 01/12 rattrapé
         self.assertEqual([r["pseudo"] for r in client.get("/api/admin/users/?q=dura").data], ["Bob"])
 
         r = client.patch(f"/api/admin/users/{self.bob.id}/", {"is_supporter": True, "pseudo": "  Bobby  "}, format="json")
