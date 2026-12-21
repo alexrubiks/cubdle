@@ -7,7 +7,7 @@ import GameNavCard from '../components/ui/GameNavCard';
 import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
-import { addGuess, saveDone, getGuesses, getDone, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
+import { addGuess, saveDone, getGuesses, getDone, submitScore, syncProgress, withDate } from '../utils/localProgress';
 
 /*
  * Devine le classement — version "maj de décembre" :
@@ -113,7 +113,7 @@ export default function GuessRankingSingle() {
 
   // SYNCHRO SERVEUR
   useEffect(() => {
-    refreshFromServer().then((progress) => {
+    syncProgress().then((progress) => {
       setDone(progress.ranking_done);
       setResult(readSavedResult());
     });

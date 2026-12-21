@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { flushPendingScores, syncOnLogin } from "../../utils/localProgress";
+import { syncProgress } from "../../utils/localProgress";
+import { getParisToday } from "../../utils/dates";
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -12,8 +13,8 @@ export default function AuthCallback() {
 
       if (token) {
         localStorage.setItem("access_token", token);
-        await syncOnLogin();
-        await flushPendingScores();
+        // Envoie la partie jouée avant connexion + les scores en attente
+        await syncProgress(getParisToday());
       }
 
       navigate("/");

@@ -17,7 +17,7 @@ import HowToPlayModal from '../components/ui/HowToPlayModal';
 import BaseGuessButton from '../components/ui/BaseGuessButton';
 import BaseGuessTip from '../components/ui/BaseGuessTip';
 import { useUser } from '../utils/userContext';
-import { addGuess, saveDone, getGuesses, getDone, saveLatestHint, getLatestHint, getSkips, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
+import { addGuess, saveDone, getGuesses, getDone, getSkips, submitScore, syncProgress, fetchHint, withDate } from '../utils/localProgress';
 
 
 function YesterdayCubeur() {
@@ -57,7 +57,7 @@ function GuessCubeur() {
   const [guesses, setGuesses] = useState(() => getGuesses("cubeur_guesses"));
   const [done, setDone] = useState(() => getDone("cubeur_done"));
   const [submitting, setSubmitting] = useState(false);
-  const [latestHint, setLatestHint] = useState(() => getLatestHint("cubeur"));
+  const [latestHint, setLatestHint] = useState(null);
 
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [victory, setVictory] = useState(null);
@@ -77,11 +77,17 @@ function GuessCubeur() {
 
   // SYNCHRO SERVEUR
   useEffect(() => {
-    refreshFromServer().then((progress) => {
+    syncProgress().then((progress) => {
       setGuesses(progress.cubeur_guesses);
       setDone(progress.cubeur_done);
-      setLatestHint(progress.cubeur_latest_hint ?? null);
       setSkips(progress.skips?.cubeur ?? []);
+
+      // Indice recalculé par le serveur (plus stocké)
+      const savedSkipped = skippedTotal(progress.skips?.cubeur);
+      if (!progress.cubeur_done && progress.cubeur_guesses.length + savedSkipped >= SKIP_INTERVAL) {
+        fetchHint("cubeur", progress.cubeur_guesses.map((g) => g.id), savedSkipped)
+          .then((data) => data && setLatestHint(data.hint));
+      }
 
       const previousVictory = progress.cubeur_guesses.find(g => g.correct);
 
@@ -182,7 +188,6 @@ function GuessCubeur() {
 
       if (data.hint !== undefined) {
         setLatestHint(data.hint);
-        saveLatestHint("cubeur", data.hint);
       }
 
       addGuess("cubeur_guesses", newGuess);
@@ -212,7 +217,6 @@ function GuessCubeur() {
   const onSkipHint = (data, newSkips) => {
     setSkips(newSkips);
     setLatestHint(data.hint);
-    saveLatestHint("cubeur", data.hint);
     setRevealedHint(data.hint);
     setRevealedTiers(Math.floor((guesses.length + skippedTotal(newSkips)) / SKIP_INTERVAL));
   };

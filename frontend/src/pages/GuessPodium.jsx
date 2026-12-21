@@ -9,9 +9,9 @@ import GameNavCard from '../components/ui/GameNavCard';
 import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
-import { addGuess, getDone, saveDone, getGuesses, saveLatestHint, getLatestHint, getSkips, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
+import { addGuess, getDone, saveDone, getGuesses, getSkips, submitScore, syncProgress, fetchHint, withDate } from '../utils/localProgress';
 import SkipHint from '../components/ui/SkipHint';
-import { skippedTotal } from '../utils/skips';
+import { skippedTotal, HINT_INTERVAL } from '../utils/skips';
 
 function buildShareTextPodium(guesses, challenge) {
   // erreurs passées avec « Passer à l'indice » comprises
@@ -190,9 +190,8 @@ function GuessPodium() {
   const positions = challenge?.podium_positions ?? [1, 2, 3];
   const slots = buildPodiumSlots(guesses, positions);
 
-  const [hints, setHints] = useState(
-    () => getLatestHint("podium") ?? {}
-  );
+  // Indices (un par ligne du podium) : recalculés par le serveur, plus stockés
+  const [hints, setHints] = useState({});
 
   // « Passer à l'indice » : erreurs ajoutées volontairement (comptent dans le score)
   const [skips, setSkips] = useState(() => getSkips("podium"));
@@ -249,16 +248,19 @@ function GuessPodium() {
 
   // SYNCHRO SERVEUR
   useEffect(() => {
-    refreshFromServer().then((progress) => {
+    syncProgress().then((progress) => {
       const savedGuesses = progress.podium_guesses ?? [];
 
       setGuesses(savedGuesses);
       setFoundIds(savedGuesses.map(g => g.id));
-
-      setHints(
-        progress.podium_latest_hint ?? {}
-      );
       setSkips(progress.skips?.podium ?? []);
+
+      const savedSkipped = skippedTotal(progress.skips?.podium);
+      const wrong = savedGuesses.filter((g) => !g.correct).length;
+      if (!progress.podium_done && wrong + savedSkipped >= HINT_INTERVAL) {
+        fetchHint("podium", savedGuesses.map((g) => g.id), savedSkipped)
+          .then((data) => data?.hints && setHints(data.hints));
+      }
 
 
       const finished = progress.podium_done;
@@ -280,7 +282,6 @@ function GuessPodium() {
     setSkips(newSkips);
     if (data.hints !== undefined) {
       setHints(data.hints);
-      saveLatestHint("podium", data.hints);
     }
   };
 
@@ -312,10 +313,6 @@ function GuessPodium() {
 
       if (data.hints !== undefined) {
         setHints(data.hints);
-        saveLatestHint(
-          "podium",
-          data.hints
-        );
       }
 
       const newGuess = {

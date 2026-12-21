@@ -17,7 +17,7 @@ import HowToPlayModal from '../components/ui/HowToPlayModal';
 import BaseGuessButton from '../components/ui/BaseGuessButton';
 import BaseGuessTip from '../components/ui/BaseGuessTip';
 import { useUser } from '../utils/userContext';
-import { addGuess, saveDone, getGuesses, getDone, saveLatestHint, getLatestHint, getSkips, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
+import { addGuess, saveDone, getGuesses, getDone, getSkips, submitScore, syncProgress, fetchHint, withDate } from '../utils/localProgress';
 
 
 function YesterdayCompet() {
@@ -61,7 +61,7 @@ function GuessCompet() {
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [victory, setVictory] = useState(null);
 
-  const [latestHint, setLatestHint] = useState(() => getLatestHint("compet"));
+  const [latestHint, setLatestHint] = useState(null);
   const [revealedHint, setRevealedHint] = useState(null);
   // « Passer à l'indice » : erreurs ajoutées volontairement (comptent dans le score)
   const [skips, setSkips] = useState(() => getSkips("compet"));
@@ -78,11 +78,17 @@ function GuessCompet() {
 
   // SYNCHRO SERVEUR
   useEffect(() => {
-    refreshFromServer().then((progress) => {
+    syncProgress().then((progress) => {
       setGuesses(progress.compet_guesses);
       setDone(progress.compet_done);
-      setLatestHint(progress.compet_latest_hint ?? null);
       setSkips(progress.skips?.compet ?? []);
+
+      // Indice recalculé par le serveur (plus stocké)
+      const savedSkipped = skippedTotal(progress.skips?.compet);
+      if (!progress.compet_done && progress.compet_guesses.length + savedSkipped >= SKIP_INTERVAL) {
+        fetchHint("compet", progress.compet_guesses.map((g) => g.id), savedSkipped)
+          .then((data) => data && setLatestHint(data.hint));
+      }
 
       const previousVictory = progress.compet_guesses.find(
         g => g.correct
@@ -194,10 +200,6 @@ function GuessCompet() {
 
       if (data.hint !== undefined) {
         setLatestHint(data.hint);
-        saveLatestHint(
-          "compet",
-          data.hint
-        );
       }
 
       const newGuess = {
@@ -244,7 +246,6 @@ function GuessCompet() {
   const onSkipHint = (data, newSkips) => {
     setSkips(newSkips);
     setLatestHint(data.hint);
-    saveLatestHint("compet", data.hint);
     setRevealedHint(data.hint);
     setRevealedTiers(Math.floor((guesses.length + skippedTotal(newSkips)) / SKIP_INTERVAL));
   };

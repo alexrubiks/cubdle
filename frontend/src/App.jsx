@@ -19,7 +19,7 @@ import AuthCallback from './components/auth/AuthCallback';
 import AuthStatus from './components/ui/AuthStatus';
 import StreakBadge from './components/ui/StreakBadge';
 import { API_URLS } from './utils';
-import { loadProgress, saveProgress, resetProgress, flushPendingScores, withDate } from "./utils/localProgress";
+import { resetProgress, syncProgress } from "./utils/localProgress";
 import { getParisToday, useParisToday } from './utils/dates';
 import Admin from './pages/Admin';
 import InfiniteMode from './pages/InfiniteMode';
@@ -71,35 +71,6 @@ export default function App() {
     document.title = TITLES[path] ?? (path.startsWith('/archives/') ? 'Anciens défis · Cubdle' : 'Cubdle');
   }, [location.pathname]);
 
-  const syncProgress = async (token) => {
-    const day = getParisToday();
-    const localProgress = loadProgress(day);
-
-    try {
-      const res = await fetch(withDate(API_URLS.progressSync, day), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ local_progress: localProgress }),
-      });
-
-      if (!res.ok) throw new Error("Sync échouée");
-
-      const merged = await res.json();
-      const current = loadProgress(day);
-      saveProgress({ ...current, ...merged }, day);
-
-    } catch {
-      // échec réseau : on garde le localStorage tel quel, rien ne change
-    }
-  };
-
-  useEffect(() => {
-    flushPendingScores();
-  }, []);
-
   useEffect(() => {
     // Mock dev : simule un utilisateur connecté sans passer par le flow OAuth
     if (import.meta.env.VITE_MOCK_USER === "true") {
@@ -127,7 +98,7 @@ export default function App() {
       })
       .then(async (data) => {
         setUser(data);
-        await syncProgress(token);
+        await syncProgress(getParisToday());
       })
       .catch(() => {
         localStorage.removeItem("access_token");

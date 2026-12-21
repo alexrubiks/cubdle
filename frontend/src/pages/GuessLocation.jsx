@@ -12,7 +12,7 @@ import GameNavCard from '../components/ui/GameNavCard';
 import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
-import { saveGuess, saveDone, submitScore, refreshFromServer, withDate } from '../utils/localProgress';
+import { saveGuess, saveDone, submitScore, syncProgress, withDate } from '../utils/localProgress';
 
 
 const guessIcon = L.divIcon({
@@ -175,7 +175,7 @@ function GuessLocation() {
 
   // SYNCHRO SERVEUR
   useEffect(() => {
-    refreshFromServer().then((progress) => {
+    syncProgress().then((progress) => {
       const saved = progress.location_guess;
 
       if (

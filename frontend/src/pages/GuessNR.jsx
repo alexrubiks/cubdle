@@ -9,11 +9,11 @@ import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
 import {
-  addGuess, saveDone, getGuesses, getDone, saveLatestHint, getLatestHint, getSkips,
-  submitScore, refreshFromServer, withDate,
+  addGuess, saveDone, getGuesses, getDone, getSkips,
+  submitScore, syncProgress, fetchHint, withDate,
 } from '../utils/localProgress';
 import SkipHint from '../components/ui/SkipHint';
-import { interleaveSkips, skippedTotal } from '../utils/skips';
+import { interleaveSkips, skippedTotal, HINT_INTERVAL } from '../utils/skips';
 import { isLaunched } from '../utils/dates';
 
 /*
@@ -113,7 +113,8 @@ export default function GuessNR() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  const [latestHint, setLatestHint] = useState(() => getLatestHint('nr'));
+  // Indice recalculé par le serveur (plus stocké)
+  const [latestHint, setLatestHint] = useState(null);
   // « Passer à l'indice » : erreurs ajoutées volontairement (comptent dans le score)
   const [skips, setSkips] = useState(() => getSkips('nr'));
   const skipped = skippedTotal(skips);
@@ -122,7 +123,6 @@ export default function GuessNR() {
     setSkips(newSkips);
     if (data.hint) {
       setLatestHint(data.hint);
-      saveLatestHint('nr', data.hint);
     }
   };
 
@@ -133,11 +133,17 @@ export default function GuessNR() {
 
   // SYNCHRO SERVEUR
   useEffect(() => {
-    refreshFromServer().then((progress) => {
-      setGuesses(progress.nr_guesses ?? []);
+    syncProgress().then((progress) => {
+      const saved = progress.nr_guesses ?? [];
+      setGuesses(saved);
       setDone(progress.nr_done ?? false);
-      setLatestHint(progress.nr_latest_hint ?? null);
       setSkips(progress.skips?.nr ?? []);
+
+      const savedSkipped = skippedTotal(progress.skips?.nr);
+      if (!progress.nr_done && saved.length + savedSkipped >= HINT_INTERVAL) {
+        fetchHint('nr', saved.map((g) => g.wca_id), savedSkipped)
+          .then((data) => data && setLatestHint(data.hint));
+      }
     });
   }, []);
 
@@ -225,7 +231,6 @@ export default function GuessNR() {
 
       if (data.hint) {
         setLatestHint(data.hint);
-        saveLatestHint('nr', data.hint);
       }
 
       if (data.correct) {
