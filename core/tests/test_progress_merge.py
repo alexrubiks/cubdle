@@ -6,7 +6,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
-from core.models import DailyProgress, User
+from core.models import DailyProgress, Game, User
 from core.progress import MAX_CLIENT_GUESSES
 from core.tests.test_dates import at_paris
 
@@ -101,7 +101,9 @@ class ProgressMergeTests(TestCase):
         self.assertEqual(len(data["cubeur_guesses"]), MAX_CLIENT_GUESSES)
 
     def test_get_unchanged_and_anonymous_refused(self):
-        self.push({"nr_done": True})
+        Game.objects.get_or_create(slug="nr", defaults={"name": "NR"})
+        data = self.push({"nr_guesses": [{"wca_id": "2008MART01", "correct": True}], "nr_done": True})
+        self.assertTrue(data["nr_done"])  # Score créé à la synchro
         with at_paris(2026, 12, 1):
             r = self.client_for().get(URL)
             self.assertTrue(r.data["nr_done"])

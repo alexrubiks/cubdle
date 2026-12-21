@@ -99,7 +99,10 @@ class DateFoundationsTests(TestCase):
     def test_progress_per_date(self):
         self.auth()
         with at_paris(2026, 11, 23):
-            self.client.post("/api/progress/?date=2026-11-13", {"cubeur_done": True}, format="json")
+            # « Terminé » = un Score : il faut des essais pour que le serveur puisse le créer
+            self.client.post("/api/progress/?date=2026-11-13",
+                             {"cubeur_guesses": [{"id": self.cubeur.id, "correct": True}], "cubeur_done": True},
+                             format="json")
             r = self.client.get("/api/progress/")
             self.assertFalse(r.data["cubeur_done"])
             r = self.client.get("/api/progress/?date=2026-11-13")
@@ -127,8 +130,13 @@ class ArchiveStartTests(TestCase):
 
     def test_progress_summary(self):
         user = User.objects.create(wca_id="2022TREM02", pseudo="Alexis")
-        DailyProgress.objects.create(user=user, date=date(2026, 11, 13), cubeur_done=True, nr_done=True)
-        DailyProgress.objects.create(user=user, date=date(2026, 7, 1), cubeur_done=True)  # avant le lancement
+        cubeur = Game.objects.get_or_create(slug="cubeur", defaults={"name": "Cubeur"})[0]
+        nr = Game.objects.get_or_create(slug="nr", defaults={"name": "NR"})[0]
+        # « Terminé » = un Score existe ; une colonne *_done seule ne compte plus
+        Score.objects.create(user=user, game=cubeur, date=date(2026, 11, 13), score=3)
+        Score.objects.create(user=user, game=nr, date=date(2026, 11, 13), score=2)
+        Score.objects.create(user=user, game=cubeur, date=date(2026, 7, 1), score=1)  # avant le lancement
+        DailyProgress.objects.create(user=user, date=date(2026, 11, 14), compet_done=True)  # sans Score
         client = APIClient()
         token = AccessToken(); token["user_id"] = user.id
         client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")

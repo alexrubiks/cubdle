@@ -55,7 +55,9 @@ class ReconcileDoneTests(TestCase):
         guesses = [{"id": p.id, "correct": True, "slot": i} for i, p in enumerate(self.people[:3])]
         guesses.insert(1, {"id": self.people[3].id, "correct": False, "slot": None})
         DailyProgress.objects.create(user=self.user, date=DAY, podium_guesses=guesses)
-        self.assertTrue(self.get_progress()["podium_done"])
+        Game.objects.get_or_create(slug="podium", defaults={"name": "Podium"})
+        self.assertTrue(self.get_progress()["podium_done"])  # terminé + Score créé
+        self.assertTrue(Score.objects.filter(user=self.user, game__slug="podium", date=DAY).exists())
 
     def test_incomplete_podium_stays_open(self):
         guesses = [{"id": p.id, "correct": True} for p in self.people[:2]]

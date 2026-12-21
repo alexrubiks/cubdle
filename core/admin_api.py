@@ -94,11 +94,15 @@ def compute_stats(period, day):
         by_game[s["game__slug"]].append(s)
 
     progresses = DailyProgress.objects.filter(date__gte=start, date__lte=end, user__isnull=False)
+    # « Terminé » = un Score existe (en direct ou rattrapé)
+    scored = set(
+        Score.objects.filter(date__gte=start, date__lte=end).values_list("user_id", "date", "game__slug")
+    )
     abandoned = defaultdict(int)
     for p in progresses:
         for slug in GAMES:
             started = bool(getattr(p, "location_guess" if slug == "location" else f"{slug}_guesses", None))
-            if started and not getattr(p, f"{slug}_done"):
+            if started and (p.user_id, p.date, slug) not in scored:
                 abandoned[slug] += 1
 
     per_game = []

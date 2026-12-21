@@ -32,9 +32,10 @@ class NRGameTests(TestCase):
             DailyChallenge.objects.create(date=d, cubeur=c, competition=comp, ranking_cubeur=c, ranking_event=e,
                                           podium_competition=comp, podium_event=e, location_competition=comp, nr_record=rec)
 
-    def guess(self, client, wca_id, day=(2026, 12, 1), url="/api/guess/nr/"):
+    def guess(self, client, wca_id, day=(2026, 12, 1), url="/api/guess/nr/", previous=()):
+        # Sans session : le navigateur déclare ses essais déjà faits (previous_ids)
         with at_paris(*day):
-            return client.post(url, {"wca_id": wca_id}, format="json")
+            return client.post(url, {"wca_id": wca_id, "previous_ids": list(previous)}, format="json")
 
     def test_hidden_before_launch(self):
         with at_paris(2026, 11, 30):
@@ -59,18 +60,29 @@ class NRGameTests(TestCase):
         r = self.guess(client, "2009DURA01")
         self.assertEqual((r.data["correct"], r.data["hint"]), (False, ""))
         self.assertNotIn("answer", r.data)
-        self.assertEqual(self.guess(client, "2009DURA01").status_code, 400)  # déjà proposé
-        r = self.guess(client, "2008MART01")
+        self.assertEqual(self.guess(client, "2009DURA01", previous=["2009DURA01"]).status_code, 400)  # déjà proposé
+        r = self.guess(client, "2008MART01", previous=["2009DURA01"])
         self.assertTrue(r.data["correct"])
         self.assertEqual(r.data["answer"]["competition_name"], "Comp Open")
-        self.assertEqual(self.guess(client, "2015ROUX01").status_code, 409)  # déjà trouvé
+
+    def test_already_found_when_scored(self):
+        # « Déjà trouvé » : seulement pour un joueur connecté qui a son Score du jour
+        user = User.objects.create(wca_id="2022TREM02", pseudo="Alexis")
+        game = Game.objects.get_or_create(slug="nr", defaults={"name": "NR"})[0]
+        client = APIClient()
+        token = AccessToken(); token["user_id"] = user.id
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.assertEqual(self.guess(client, "2015ROUX01").status_code, 200)
+        Score.objects.create(user=user, game=game, date=date(2026, 12, 1), score=1)
+        self.assertEqual(self.guess(client, "2015ROUX01").status_code, 409)
 
     def test_hint_one_letter_every_five_mistakes(self):
         # 5 erreurs avec des personnes fictives ajoutées à la volée
         client = APIClient()
         for i in range(10):
             nr(f"2000FAKE{i:02d}", f"Fake {i}", value=5000 + i)
-        hints = [self.guess(client, f"2000FAKE{i:02d}").data["hint"] for i in range(10)]
+        ids = [f"2000FAKE{i:02d}" for i in range(10)]
+        hints = [self.guess(client, ids[i], previous=ids[:i]).data["hint"] for i in range(10)]
         self.assertEqual(hints[3], "")
         self.assertEqual(hints[4], "A")
         self.assertEqual(hints[8], "A")

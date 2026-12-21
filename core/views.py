@@ -49,15 +49,18 @@ from .score_repair import ensure_scores, score_timing
 from .progress import (
     client_skipped,
     merge_progress,
-    add_guess,
-    set_done,
-    get_guesses,
     get_podium_entries,
     guessed_keys,
     get_podium_ranked_by,
     podium_display_score,
-    get_done,
 )
+
+
+def _already_scored(request, game_slug, day):
+    """Joueur connecté qui a déjà un Score pour ce jeu ce jour-là (= partie terminée)."""
+    if not getattr(request.user, "is_authenticated", False):
+        return False
+    return Score.objects.filter(user=request.user, game__slug=game_slug, date=day).exists()
 
 # SINGLE_ONLY_EVENTS : voir core/progress.py
 
@@ -437,11 +440,6 @@ def guess_cubeur(request):
     target = challenge.cubeur
     correct = guessed.id == target.id
 
-    add_guess(request, "cubeur_guesses", guessed.id)
-
-    if correct:
-        set_done(request, "cubeur_done")
-
     comparison = cubeur_comparison(guessed, target)
 
     return Response({
@@ -450,7 +448,7 @@ def guess_cubeur(request):
         "comparison": comparison,
         "hint": None if correct else build_hint(
             f"{target.first_name} {target.last_name}",
-            len(guessed_keys(request, "cubeur_guesses") - {target.id}) + client_skipped(request),
+            len(guessed_keys(request, guessed.id) - {target.id}) + client_skipped(request),
             first_at=5,
             every=5,
         ),
@@ -573,15 +571,6 @@ def guess_compet(request):
     target = challenge.competition
     correct = guessed.id == target.id
 
-    add_guess(request, "compet_guesses", {
-        "id": guessed.id,
-        "name": guessed.name,
-        "correct": correct,
-    })
-
-    if correct:
-        set_done(request, "compet_done")
-
     comparison = {
         "month": _compare_set_string(guessed.month, target.month),
         "year": _compare_set_string(guessed.year, target.year),
@@ -609,7 +598,7 @@ def guess_compet(request):
         "comparison": comparison,
         "hint": None if correct else build_hint(
             target.name,
-            len(guessed_keys(request, "compet_guesses") - {target.id}) + client_skipped(request),
+            len(guessed_keys(request, guessed.id) - {target.id}) + client_skipped(request),
             first_at=5,
             every=5,
         ),
@@ -736,96 +725,7 @@ def guess_ranking(request):
     if challenge.ranking_cubeur is None:
         return Response({"error": "Aucun défi disponible"}, status=404)
 
-    if is_launched():
-        return _guess_ranking_single(request, challenge)
-
-    guessed_rank = request.data.get("rank")
-
-    if guessed_rank is None:
-        return Response({"error": "rank requis"}, status=400)
-
-    try:
-        guessed_rank = int(guessed_rank)
-    except (TypeError, ValueError):
-        return Response({"error": "rank doit être un entier"}, status=400)
-
-    if not (1 <= guessed_rank <= 100):
-        return Response({"error": "rank doit être entre 1 et 100"}, status=400)
-
-    target_ranking = CubeurRanking.objects.get(
-        cubeur=challenge.ranking_cubeur,
-        event=challenge.ranking_event,
-        result_type=challenge.ranking_result_type,
-    )
-
-    target_rank = target_ranking.national_rank
-
-    ranking_result = _get_persons_at_rank(
-        challenge.ranking_event,
-        challenge.ranking_result_type,
-        guessed_rank,
-    )
-
-    persons_at_rank = ranking_result["persons"]
-    resolved_rank = ranking_result["resolved_rank"]
-
-    if resolved_rank is None:
-        blocked_ranks = []
-    else:
-        next_rank = (
-            CubeurRanking.objects.filter(
-                event=challenge.ranking_event,
-                result_type=challenge.ranking_result_type,
-                national_rank__gt=resolved_rank,
-            )
-            .order_by("national_rank")
-            .values_list("national_rank", flat=True)
-            .first()
-        )
-
-        if next_rank is None:
-            blocked_ranks = list(range(resolved_rank, 101))
-        else:
-            blocked_ranks = list(range(resolved_rank, next_rank))
-
-    correct = any(
-        p["id"] == challenge.ranking_cubeur.id
-        for p in persons_at_rank
-    )
-
-    direction = None
-
-    if not correct:
-        direction = (
-            "needs_lower"
-            if guessed_rank > target_rank
-            else "needs_higher"
-        )
-
-    add_guess(
-        request,
-        "ranking_guesses",
-        {
-            "rank": guessed_rank,
-            "blocked_ranks": blocked_ranks,
-            "persons": persons_at_rank,
-            "direction": direction,
-            "correct": correct,
-            "score": target_ranking.score if correct else None,
-        }
-    )
-
-    if correct:
-        set_done(request, "ranking_done")
-
-    return Response({
-        "correct": correct,
-        "rank": target_rank,
-        "score": target_ranking.score if correct else None,
-        "direction": direction,
-        "persons_at_rank": persons_at_rank,
-        "blocked_ranks": blocked_ranks,
-    })
+    return _guess_ranking_single(request, challenge)
 
 
 def _ranking_answer(challenge):
@@ -875,7 +775,7 @@ def _guess_ranking_single(request, challenge):
     if challenge.date != paris_today():
         return Response({"error": "Ce jeu n'est pas disponible pour les anciens défis."}, status=403)
 
-    if get_done(request, "ranking_done"):
+    if _already_scored(request, "ranking", challenge.date):
         return Response({"error": "Tu as déjà joué au classement aujourd'hui."}, status=409)
 
     try:
@@ -917,16 +817,6 @@ def _guess_ranking_single(request, challenge):
             national_rank__lte=rank_max,
         ).select_related("cubeur").order_by("national_rank", "cubeur__last_name")
     ]
-
-    add_guess(
-        request,
-        "ranking_guesses",
-        {
-            "rank": guessed_rank,
-            "distance": distance,
-        },
-    )
-    set_done(request, "ranking_done")
 
     return Response({
         "guessed_rank": guessed_rank,
@@ -1001,17 +891,9 @@ def guess_podium(request):
     slot = next((i for i, e in enumerate(entries) if e.cubeur_id == guessed.id), None)
     correct = slot is not None
 
-    add_guess(request, "podium_guesses", {
-        "id": guessed.id,
-        "name": f"{guessed.first_name} {guessed.last_name}",
-        "correct": correct,
-        "position": result.position if result else None,
-        "slot": slot,
-    })
-
     # nombre d'essais qui n'ont touché aucune ligne du podium
     podium_ids = {e.cubeur_id for e in entries}
-    wrong_count = len(guessed_keys(request, "podium_guesses") - podium_ids) + client_skipped(request)
+    wrong_count = len(guessed_keys(request, guessed.id) - podium_ids) + client_skipped(request)
 
     # un indice par ligne du podium (même ordre que podium_positions)
     hints = [
@@ -1203,7 +1085,7 @@ def guess_nr(request):
     if record is None:
         return Response({"error": "Aucun défi disponible"}, status=404)
 
-    if get_done(request, "nr_done"):
+    if _already_scored(request, "nr", challenge.date):
         return Response({"error": "Tu as déjà trouvé ce NR."}, status=409)
 
     wca_id = str(request.data.get("wca_id", "")).strip().upper()
@@ -1211,21 +1093,13 @@ def guess_nr(request):
     if wca_id not in holders:
         return Response({"error": "Personne inconnue"}, status=400)
 
-    def guessed_ids():
-        # Session : liste de WCA IDs ; base (poussée par le front) : liste de dicts
-        return [g if isinstance(g, str) else g.get("wca_id") for g in get_guesses(request, "nr_guesses")]
-
-    if wca_id in guessed_ids():
+    if wca_id in guessed_keys(request, key="wca_id"):
         return Response({"error": "Déjà proposé"}, status=400)
 
     accepted = _nr_accepted_ids(record)
     correct = wca_id in accepted
 
-    add_guess(request, "nr_guesses", wca_id)
-    if correct:
-        set_done(request, "nr_done")
-
-    mistakes = len(guessed_keys(request, "nr_guesses", key="wca_id") - accepted) + client_skipped(request)
+    mistakes = len(guessed_keys(request, wca_id, key="wca_id") - accepted) + client_skipped(request)
 
     response = {
         "correct": correct,
@@ -1266,7 +1140,7 @@ def hint_after_skip(request, game):
         if target is None:
             return Response({"error": "Aucun défi disponible"}, status=404)
         name = f"{target.first_name} {target.last_name}" if game == "cubeur" else target.name
-        mistakes = len(guessed_keys(request, f"{game}_guesses") - {target.id}) + skipped
+        mistakes = len(guessed_keys(request) - {target.id}) + skipped
         return Response({"hint": build_hint(name, mistakes, first_at=5, every=5), "mistakes": mistakes})
 
     if game == "podium":
@@ -1274,7 +1148,7 @@ def hint_after_skip(request, game):
             return Response({"error": "Aucun défi disponible"}, status=404)
         entries = get_podium_entries(challenge)
         podium_ids = {e.cubeur_id for e in entries}
-        mistakes = len(guessed_keys(request, "podium_guesses") - podium_ids) + skipped
+        mistakes = len(guessed_keys(request) - podium_ids) + skipped
         hints = [
             build_hint(f"{e.cubeur.first_name} {e.cubeur.last_name}", mistakes, first_at=5, every=5)
             for e in entries
@@ -1286,7 +1160,7 @@ def hint_after_skip(request, game):
         if record is None:
             return Response({"error": "Aucun défi disponible"}, status=404)
         accepted = _nr_accepted_ids(record)
-        mistakes = len(guessed_keys(request, "nr_guesses", key="wca_id") - accepted) + skipped
+        mistakes = len(guessed_keys(request, key="wca_id") - accepted) + skipped
         return Response({"hint": build_hint(record.name, mistakes, first_at=5, every=5), "mistakes": mistakes})
 
     return Response({"error": "Jeu inconnu"}, status=404)
@@ -1296,14 +1170,6 @@ def hint_after_skip(request, game):
 #####  PROGRESS  ###############################################################
 ################################################################################
 
-GAME_LIST_FIELDS = [
-    "cubeur_guesses",
-    "compet_guesses",
-    "ranking_guesses",
-    "podium_guesses",
-    "nr_guesses",
-]
-
 DONE_FIELDS = [
     "cubeur_done",
     "compet_done",
@@ -1311,22 +1177,6 @@ DONE_FIELDS = [
     "podium_done",
     "location_done",
     "nr_done",
-]
-
-GAME_FIELDS = {
-    "cubeur": ("cubeur_guesses", "cubeur_done", list),
-    "compet": ("compet_guesses", "compet_done", list),
-    "ranking": ("ranking_guesses", "ranking_done", list),
-    "podium": ("podium_guesses", "podium_done", list),
-    "location": ("location_guess", "location_done", dict),
-    "nr": ("nr_guesses", "nr_done", list),
-}
-
-HINT_FIELDS = [
-    "cubeur_latest_hint",
-    "compet_latest_hint",
-    "podium_latest_hint",
-    "nr_latest_hint",
 ]
 
 
@@ -1342,7 +1192,17 @@ def _is_logged(request):
 
 
 def serialize_progress(progress):
-    return {
+    """
+    État renvoyé au navigateur. « Terminé » vient uniquement des Score du jour
+    (`<jeu>_done`), et `<jeu>_done_late` indique une partie rattrapée en archive.
+    Les colonnes *_done de DailyProgress ne servent plus qu'à déclencher
+    ensure_scores (le navigateur dit « terminé », le serveur crée le Score).
+    """
+    scored = dict(
+        Score.objects.filter(user_id=progress.user_id, date=progress.date)
+        .values_list("game__slug", "is_late")
+    )
+    data = {
         "date": str(progress.date),
 
         "cubeur_guesses": progress.cubeur_guesses,
@@ -1352,20 +1212,39 @@ def serialize_progress(progress):
         "location_guess": progress.location_guess,
         "nr_guesses": progress.nr_guesses,
 
+        # Plus utilisés par le front (indices recalculés) : gardés le temps que
+        # les onglets ouverts avec l'ancienne version se mettent à jour.
         "cubeur_latest_hint": progress.cubeur_latest_hint,
         "compet_latest_hint": progress.compet_latest_hint,
         "podium_latest_hint": progress.podium_latest_hint,
         "nr_latest_hint": progress.nr_latest_hint,
 
-        "cubeur_done": progress.cubeur_done,
-        "compet_done": progress.compet_done,
-        "ranking_done": progress.ranking_done,
-        "podium_done": progress.podium_done,
-        "location_done": progress.location_done,
-        "nr_done": progress.nr_done,
-
         "skips": progress.skips or {},
     }
+    for field in DONE_FIELDS:
+        slug = field[: -len("_done")]
+        data[field] = slug in scored
+        data[f"{field}_late"] = bool(scored.get(slug, False))
+    return data
+
+
+def _merge_and_save(request, day, data):
+    """
+    LA synchro : fusionne l'état envoyé par le navigateur avec la base (union,
+    rien ne recule), crée les Score des jeux terminés, renvoie l'état complet.
+    """
+    get_daily_progress(request.user, day)
+    with transaction.atomic():
+        # Verrou de ligne : deux envois simultanés ne s'écrasent pas
+        progress = DailyProgress.objects.select_for_update().get(user=request.user, date=day)
+        merge_progress(progress, data, single_ranking=is_launched())
+        progress.save()
+        # Score déjà là ou podium complet => terminé
+        reconcile_done(progress)
+        # Jeu terminé => son Score, même si l'envoi du score s'est perdu en route
+        ensure_scores(progress)
+    return Response(serialize_progress(progress))
+
 
 @api_view(["GET", "POST"])
 def daily_progress(request):
@@ -1378,34 +1257,20 @@ def daily_progress(request):
         return Response({"error": str(e)}, status=403)
 
     if request.method == "POST":
-        # Fusion (et non plus écrasement) : rien ne peut reculer, quel que soit
-        # l'ordre d'arrivée des envois ou le nombre d'appareils. Verrou de ligne
-        # pour que deux envois simultanés ne s'écrasent pas.
-        get_daily_progress(request.user, day)
-        with transaction.atomic():
-            progress = DailyProgress.objects.select_for_update().get(user=request.user, date=day)
-            merge_progress(progress, request.data, single_ranking=is_launched())
-            progress.save()
-            # Filet de sécurité inverse : Score déjà là ou podium complet => terminé
-            reconcile_done(progress)
-            # Filet de sécurité : un jeu terminé doit avoir son Score, même si
-            # l'envoi du score s'est perdu en route.
-            ensure_scores(progress)
-        return Response(serialize_progress(progress))
+        return _merge_and_save(request, day, request.data)
 
     progress = get_daily_progress(request.user, day)
-    # Score déjà là ou podium complet => terminé (progression perdue en route)
     reconcile_done(progress)
+    ensure_scores(progress)
     return Response(serialize_progress(progress))
 
 
 @api_view(["POST"])
 def sync_daily_progress(request):
     """
-    Fusionne le localStorage envoyé par le front avec le DailyProgress
-    du jour en base. Pour chaque jeu, si des guesses existent déjà en
-    base (le jeu est "commencé"), le localStorage est ignoré pour ce jeu.
-    Renvoie l'état fusionné complet.
+    Ancienne route de synchro à la connexion ({"local_progress": {...}}).
+    Désormais simple alias de POST /progress/, pour les onglets encore ouverts
+    avec l'ancien front. À supprimer une fois tout le monde à jour.
     """
     if not _is_logged(request):
         return Response(status=401)
@@ -1415,50 +1280,7 @@ def sync_daily_progress(request):
     except ChallengeDateError as e:
         return Response({"error": str(e)}, status=403)
 
-    local_data = request.data.get("local_progress") or {}
-    progress = get_daily_progress(request.user, day)
-
-    updated = False
-
-    for game, (guesses_field, done_field, empty_type) in GAME_FIELDS.items():
-        current_guesses = getattr(progress, guesses_field)
-
-        if current_guesses != empty_type():
-            continue
-
-        local_guesses = local_data.get(guesses_field, empty_type())
-        local_done = local_data.get(done_field, False)
-
-        if local_guesses != empty_type() or local_done:
-            setattr(progress, guesses_field, local_guesses)
-            setattr(progress, done_field, local_done)
-            updated = True
-
-    for field in HINT_FIELDS:
-        current_hint = getattr(progress, field)
-
-        if current_hint:
-            continue
-
-        local_hint = local_data.get(field)
-
-        if local_hint:
-            setattr(progress, field, local_hint)
-            updated = True
-
-    if updated:
-        progress.save()
-
-    # « Passer à l'indice » : union des passages locaux et en base
-    if local_data.get("skips"):
-        merge_progress(progress, {"skips": local_data.get("skips")}, single_ranking=is_launched())
-        progress.save()
-
-    # Même filet de sécurité qu'à la sauvegarde (ex. partie jouée déconnecté, puis connexion)
-    ensure_scores(progress)
-    reconcile_done(progress)
-
-    return Response(serialize_progress(progress))
+    return _merge_and_save(request, day, request.data.get("local_progress") or {})
 
 
 # SCORE_GRACE et les règles de retard : voir core/score_repair.py (score_timing)
@@ -1591,22 +1413,14 @@ def progress_summary(request):
     if not _is_logged(request):
         return Response(status=401)
 
-    done_fields = {
-        "cubeur": "cubeur_done", "compet": "compet_done", "ranking": "ranking_done",
-        "podium": "podium_done", "nr": "nr_done", "location": "location_done",
-    }
-    rows = DailyProgress.objects.filter(user=request.user, date__gte=ARCHIVE_START).values("date", *done_fields.values())
-    summary = {
-        str(row["date"]): {slug for slug, field in done_fields.items() if row[field]}
-        for row in rows
-    }
-    # Un jeu qui a un Score est terminé, même si la progression s'est perdue
+    games = ["cubeur", "compet", "ranking", "podium", "nr", "location"]
+    # « Terminé » = un Score existe (seule référence)
+    summary = {}
     scores = Score.objects.filter(user=request.user, date__gte=ARCHIVE_START).values_list("date", "game__slug")
     for day, slug in scores:
-        if slug in done_fields:
+        if slug in games:
             summary.setdefault(str(day), set()).add(slug)
-    order = list(done_fields)
-    return Response({day: sorted(games, key=order.index) for day, games in summary.items()})
+    return Response({day: sorted(slugs, key=games.index) for day, slugs in summary.items()})
 
 
 @api_view(["GET"])

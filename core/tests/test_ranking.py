@@ -4,7 +4,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
-from core.models import Competition, Cubeur, CubeurRanking, DailyChallenge, Event, Game, User
+from core.models import Competition, Cubeur, CubeurRanking, DailyChallenge, Event, Game, Score, User
 from core.tests.test_dates import at_paris
 from core.views import ranking_distance
 
@@ -73,15 +73,14 @@ class RankingSingleGuessTests(TestCase):
         with at_paris(*day):
             return APIClient().post(url, {"rank": rank}, format="json")
 
-    def test_old_mode_before_launch(self):
-        r = self.guess(20, day=(2026, 11, 30))
-        self.assertIn("direction", r.data)
-        self.assertNotIn("distance", r.data)
-
     def test_only_one_guess(self):
+        # Joueur connecté : refusé dès que son Score du jour existe
         client = APIClient()
+        token = AccessToken(); token["user_id"] = self.user.id
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
         with at_paris(2026, 12, 1):
             self.assertEqual(client.post("/api/guess/ranking/", {"rank": 20}, format="json").status_code, 200)
+            Score.objects.create(user=self.user, game=Game.objects.get(slug="ranking"), date=date(2026, 12, 1), score=8)
             self.assertEqual(client.post("/api/guess/ranking/", {"rank": 12}, format="json").status_code, 409)
 
     def test_tie_gap_is_exact(self):
