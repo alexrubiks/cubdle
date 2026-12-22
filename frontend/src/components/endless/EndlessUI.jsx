@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Infinity as InfinityIcon, Trophy, RotateCcw, Play, LogIn, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { API_URLS, isHomonym } from '../../utils';
+import EndlessNews from './EndlessNews';
 import CubdleLogo from '../ui/CubdleLogo';
 import EndlessBadge from '../ui/EndlessBadge';
 import EndlessBoard from '../ui/EndlessBoard';
@@ -31,26 +32,29 @@ export function EndlessHeader({ titleRef, compact = false }) {
   );
 }
 
-/** Choix du jeu, sur l'accueil du mode infini. */
+/** Choix du jeu, sur l'accueil du mode infini (avec l'annonce des nouveaux jeux à la première visite). */
 export function GameTabs({ current }) {
   return (
-    <nav className="grid w-full grid-cols-2 gap-2.5" aria-label="Jeu du mode infini">
-      {ENDLESS_GAMES.map((g) => {
-        const active = g.slug === current;
-        return (
-          <Link
-            key={g.slug}
-            to={g.path}
-            replace
-            aria-current={active ? 'page' : undefined}
-            className={`flex items-center justify-center gap-2 rounded-xl border-4 border-black px-2 py-2 font-title text-sm font-extrabold transition-transform hover:scale-105 active:scale-95 ${active ? g.color : 'bg-white'}`}
-          >
-            <img src={g.icon} alt="" className="h-5 w-5" />
-            {g.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <>
+      <EndlessNews />
+      <nav className="grid w-full grid-cols-2 gap-2.5" aria-label="Jeu du mode infini">
+        {ENDLESS_GAMES.map((g) => {
+          const active = g.slug === current;
+          return (
+            <Link
+              key={g.slug}
+              to={g.path}
+              replace
+              aria-current={active ? 'page' : undefined}
+              className={`flex items-center justify-center gap-2 rounded-xl border-4 border-black px-2 py-2 font-title text-sm font-extrabold transition-transform hover:scale-105 active:scale-95 ${active ? g.color : 'bg-white'}`}
+            >
+              <img src={g.icon} alt="" className="h-5 w-5" />
+              {g.label}
+            </Link>
+          );
+        })}
+      </nav>
+    </>
   );
 }
 
