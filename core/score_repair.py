@@ -159,13 +159,14 @@ def _why_impossible(progress, slug, challenge):
     return f"essais illisibles ({len(raw)} élément(s), ex. {raw[0]!r})"
 
 
-def repair_old_progress(progress, apply=False):
+def repair_old_progress(progress, apply=False, exclude=frozenset()):
     """
     Pour la commande reconcile_scores (données déjà en base).
 
     L'heure réelle de ces parties est inconnue. Avant le lancement des archives
     (LAUNCH_DATE), on ne pouvait jouer que le défi du jour : ces scores sont
     créés « en direct ». À partir du lancement, en retard (sauf aujourd'hui).
+    exclude : couples (date, jeu) à ne jamais réparer (ex. défi infaisable).
     Renvoie [(jeu, valeur ou None, raison si ignoré)].
     """
     report = []
@@ -177,6 +178,9 @@ def repair_old_progress(progress, apply=False):
     challenge = DailyChallenge.objects.filter(date=progress.date).select_related("location_competition").first()
 
     for slug in missing_scores(progress):
+        if (progress.date, slug) in exclude:
+            report.append((slug, None, "exclu (--exclude)"))
+            continue
         if slug == "ranking" and is_late:
             report.append((slug, None, "classement en retard non accepté"))
             continue

@@ -141,3 +141,23 @@ class ScoreRepairTests(TestCase):
         self.assertIsNone(self.score("cubeur", day))
         self.assertIn("aucun essai en base", out.getvalue())
         self.assertIn("(direct)", out.getvalue())
+
+    def test_reconcile_command_exclude(self):
+        day = date(2026, 11, 14)
+        DailyProgress.objects.create(user=self.user, date=day,
+                                     podium_guesses=[g(1, True), g(2)], podium_done=True,
+                                     cubeur_guesses=[g(1, True)], cubeur_done=True)
+        out = StringIO()
+        with at_paris(2026, 12, 22):
+            call_command("reconcile_scores", "--apply", "--exclude", "2026-11-14:podium", stdout=out)
+        self.assertIsNone(self.score("podium", day))
+        self.assertEqual(self.score("cubeur", day).score, 1)
+        self.assertIn("exclu (--exclude)", out.getvalue())
+        self.assertIn("1 score(s) créés", out.getvalue())
+
+    def test_reconcile_command_bad_exclude(self):
+        from django.core.management.base import CommandError
+        with self.assertRaises(CommandError):
+            call_command("reconcile_scores", "--exclude", "14/11:podium", stdout=StringIO())
+        with self.assertRaises(CommandError):
+            call_command("reconcile_scores", "--exclude", "2026-11-14:podum", stdout=StringIO())
