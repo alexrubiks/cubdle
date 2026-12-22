@@ -84,6 +84,7 @@ def me(request):
         "is_supporter": request.user.is_supporter,
         "is_creator": request.user.is_creator,
         "endless_badges": request.user.endless_badges,
+        "seen_announcements": request.user.seen_announcements,
         # Jours joués depuis le lancement (même calcul que la page /admin)
         "days_played": Score.objects.filter(user=request.user, date__gte=ARCHIVE_START)
             .values("date").distinct().count(),
@@ -202,6 +203,25 @@ def update_base_guesses(request):
     if fields:
         user.save(update_fields=fields)
     return Response({"base_guesses": serialize_base_guesses(user)})
+
+
+ANNOUNCEMENTS = {"infinite_new_games"}  # mêmes clés que useAnnouncement (frontend)
+
+
+@api_view(["POST"])
+def mark_announcement_seen(request):
+    """Annonce vue, sur tous les appareils du joueur : {key}."""
+    user = request.user
+    if not getattr(user, "is_authenticated", False):
+        return Response({"error": "Connexion requise."}, status=401)
+
+    key = request.data.get("key")
+    if key not in ANNOUNCEMENTS:
+        return Response({"error": "Annonce inconnue."}, status=400)
+    if key not in user.seen_announcements:
+        user.seen_announcements = user.seen_announcements + [key]
+        user.save(update_fields=["seen_announcements"])
+    return Response({"seen_announcements": user.seen_announcements})
 
 ################################################################################
 #####  DAILY  ##################################################################

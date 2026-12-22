@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Trophy, CalendarDays, Infinity as InfinityIcon } from 'lucide-react';
-import { usePreference } from '../../utils/preferences';
+import { useNewGamesAnnouncement } from '../../utils/announcements';
 
 const BUTTON = "flex-1 py-2.5 border-4 border-black rounded-xl font-title font-extrabold text-sm max-[425px]:text-xs hover:scale-105 active:scale-95 transition-transform flex items-center justify-center gap-1.5";
 const ICON = "w-[1.0625rem] h-[1.0625rem] max-[425px]:w-[0.8125rem] max-[425px]:h-[0.8125rem]";
@@ -11,7 +11,7 @@ const ICON = "w-[1.0625rem] h-[1.0625rem] max-[425px]:w-[0.8125rem] max-[425px]:
  * (avec un « ! » tant que l'annonce des nouveaux jeux n'a pas été vue).
  */
 function ActionButtons({ onLeaderboard, onHowToPlay, withExtras = false }) {
-  const [newsSeen] = usePreference('infiniteNewGamesSeen');
+  const { visible: hasNews } = useNewGamesAnnouncement();
   return (
     <div className="flex flex-col gap-2.5 w-full mt-6 max-w-sm px-8 mx-auto">
       {withExtras && (
@@ -21,7 +21,7 @@ function ActionButtons({ onLeaderboard, onHowToPlay, withExtras = false }) {
             <span>Anciens défis</span>
           </Link>
           <Link to="/infini" className={`${BUTTON} relative bg-cubdle-red`}>
-            {!newsSeen && (
+            {hasNews && (
               <span
                 aria-label="Nouveau"
                 className="endless-pop absolute -right-3 -top-3 flex h-6 w-6 items-center justify-center rounded-full border-[3px] border-black bg-cubdle-yellow font-title text-sm font-extrabold leading-none"

@@ -18,6 +18,8 @@ class User(models.Model):
     streak_best_before = models.PositiveIntegerField(default=0)
     # Badges des modes infinis, gardés à vie : {jeu: palier} (cf. core.endless.award_badge)
     endless_badges = models.JSONField(default=dict, blank=True)
+    # Annonces déjà vues (clés de core.views.ANNOUNCEMENTS), pour ne les montrer qu'une fois par joueur
+    seen_announcements = models.JSONField(default=list, blank=True)
 
     # Compatibilité avec request.user.is_authenticated (DRF / progress.py)
     is_authenticated = True

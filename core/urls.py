@@ -7,6 +7,7 @@ urlpatterns = [
     path("auth/wca/callback/", views.wca_callback),
     path("auth/update-pseudo/", views.update_pseudo),
     path("auth/base-guesses/", views.update_base_guesses),
+    path("auth/announcements/", views.mark_announcement_seen),
 
     path('daily/', views.daily_challenge),
     path('yesterday/', views.yesterday_challenge),

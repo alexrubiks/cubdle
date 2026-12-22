@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import Modal from '../ui/Modal';
-import { usePreference } from '../../utils/preferences';
+import { useNewGamesAnnouncement } from '../../utils/announcements';
 import { ENDLESS_GAMES } from '../../utils/endless';
 
 // Jeux annoncés, avec leur phrase d'accroche
@@ -10,11 +10,10 @@ const NEW_GAMES = {
   nr: 'Les records de France, actuels et anciens',
 };
 
-/** Annonce des nouveaux jeux du mode infini, à la première visite (une fois par appareil). */
+/** Annonce des nouveaux jeux du mode infini, à la première visite (une fois par joueur connecté). */
 export default function EndlessNews() {
-  const [seen, setSeen] = usePreference('infiniteNewGamesSeen');
-  if (seen) return null;
-  const close = () => setSeen(true);
+  const { visible, close } = useNewGamesAnnouncement();
+  if (!visible) return null;
 
   return (
     <Modal title="Nouveaux jeux !" onClose={close}>

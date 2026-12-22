@@ -10,7 +10,7 @@ const EVENT = 'cubdle:prefs';
 export const PREF_DEFAULTS = {
   // Mode infini : départ du niveau en bas de l'écran ('bottom') ou sous la recherche ('top')
   infiniteGridPosition: 'bottom',
-  // Annonce des nouveaux jeux du mode infini déjà vue (retire aussi le « ! » du bouton de l'accueil)
+  // Annonce des nouveaux jeux du mode infini déjà vue (cf. utils/announcements.js)
   infiniteNewGamesSeen: false,
   // Astuce « guess de base » fermée par la croix (Cubeur et Compétition)
   baseGuessTipDismissed: false,
