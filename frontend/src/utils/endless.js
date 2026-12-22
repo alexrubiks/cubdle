@@ -27,7 +27,7 @@ async function call(url, options = {}) {
 /** Jeux qui ont un mode infini : jetons, partie en cours et classement séparés pour chacun. */
 export const ENDLESS_GAMES = [
   { slug: 'cubeur', path: '/infini', label: 'Cubeur', color: 'bg-cubdle-red', icon: '/events-icons/333.svg', emoji: '🎯' },
-  { slug: 'compet', path: '/infini/competition', label: 'Compét', color: 'bg-cubdle-orange', icon: '/events-icons/pyram.svg', emoji: '🏆' },
+  { slug: 'compet', path: '/infini/competition', label: 'Compet', color: 'bg-cubdle-orange', icon: '/events-icons/pyram.svg', emoji: '🏆' },
   { slug: 'podium', path: '/infini/podium', label: 'Podium', color: 'bg-cubdle-green', icon: '/events-icons/333bf.svg', emoji: '🥇' },
   { slug: 'nr', path: '/infini/nr', label: 'NR', color: 'bg-cubdle-blue', icon: '/events-icons/fto.svg', emoji: '🏅' },
 ];
