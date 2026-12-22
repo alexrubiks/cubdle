@@ -8,8 +8,8 @@ Règles :
 - le cubeur trouvé devient la ligne de départ (« base ») du niveau suivant : gratuite,
   elle ne coûte pas de vie et ne compte pas pour les indices ;
 - indices de lettres : 1re lettre après 3 erreurs sur le cubeur en cours, puis +1 toutes les 3 ;
-- difficulté : on tire dans une fenêtre du classement de notoriété qui s'élargit et descend
-  avec le niveau ;
+- difficulté : on tire dans une fenêtre du classement de notoriété (core/cubeur_weight.py)
+  qui descend avec le niveau ;
 - jetons de partie : 3 max, +1 par heure, recalculés à la volée (pas de cron).
 """
 import random
@@ -31,9 +31,8 @@ HINT_EVERY = 3
 
 # Difficulté : au niveau L, on tire parmi les cubeurs classés [lo, hi[ par notoriété.
 WINDOW_START = 20        # niveau 1 : les 20 plus connus
-WINDOW_GROWTH = 15       # la fenêtre s'agrandit de 15 par niveau…
-SLIDE_FROM_LEVEL = 6     # … et à partir du niveau 6 son début descend…
-SLIDE_STEP = 10          # … de 10 places par niveau
+WINDOW_STEP = 4          # la fin de la fenêtre descend de 4 places par niveau…
+WINDOW_MAX = 40          # … et au-delà de 40 cubeurs, son début descend aussi
 
 POPULARITY_CACHE_KEY = "endless:popularity"
 POPULARITY_CACHE_SECONDS = 10 * 60
@@ -69,10 +68,8 @@ def popularity_order():
 
 def level_window(level, total):
     """Bornes [lo, hi[ du classement de notoriété dans lesquelles on tire au niveau `level`."""
-    hi = min(total, WINDOW_START + WINDOW_GROWTH * (level - 1))
-    lo = max(0, (level - SLIDE_FROM_LEVEL + 1) * SLIDE_STEP) if level >= SLIDE_FROM_LEVEL else 0
-    lo = min(lo, max(0, hi - WINDOW_START))  # la fenêtre garde au moins WINDOW_START cubeurs
-    return lo, hi
+    hi = min(total, WINDOW_START + WINDOW_STEP * (level - 1))
+    return max(0, hi - WINDOW_MAX), hi
 
 
 def pick_target(level, exclude_ids=()):

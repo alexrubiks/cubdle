@@ -20,17 +20,16 @@ class LevelWindowTests(SimpleTestCase):
     def test_level_1_is_top_20(self):
         self.assertEqual(endless.level_window(1, 800), (0, 20))
 
-    def test_window_grows_then_slides_down(self):
-        self.assertEqual(endless.level_window(5, 800), (0, 80))
-        self.assertEqual(endless.level_window(6, 800), (10, 95))
-        self.assertEqual(endless.level_window(15, 800), (100, 230))
-        lo, hi = endless.level_window(60, 800)
-        self.assertEqual(hi, 800)
-        self.assertGreater(lo, 400)
+    def test_window_grows_to_40_then_slides_down(self):
+        self.assertEqual(endless.level_window(5, 800), (0, 36))
+        self.assertEqual(endless.level_window(6, 800), (0, 40))
+        self.assertEqual(endless.level_window(7, 800), (4, 44))
+        self.assertEqual(endless.level_window(10, 800), (16, 56))
+        self.assertEqual(endless.level_window(20, 800), (56, 96))
 
-    def test_window_never_smaller_than_start_size(self):
-        lo, hi = endless.level_window(500, 100)
-        self.assertEqual((lo, hi), (80, 100))
+    def test_window_stops_at_the_last_cubeurs(self):
+        self.assertEqual(endless.level_window(500, 100), (60, 100))
+        self.assertEqual(endless.level_window(500, 30), (0, 30))
 
 
 class TokenTests(TestCase):

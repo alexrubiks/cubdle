@@ -3,6 +3,7 @@ from collections import Counter
 
 from django.core.management.base import BaseCommand
 
+from core.cubeur_weight import daily_weights, scores_for
 from core.models import Cubeur
 from core.management.commands.generate_daily_challenge import Command as GenerateDailyChallenge
 
@@ -26,7 +27,8 @@ class Command(BaseCommand):
 
         # --- Top 150 par score ---
         cubeurs = list(Cubeur.objects.filter(is_active=True))
-        scored = [(c, gen._cubeur_weight(c)) for c in cubeurs]
+        scores = scores_for([c.id for c in cubeurs])
+        scored = [(c, scores[c.id]) for c in cubeurs]
         scored.sort(key=lambda x: x[1], reverse=True)
 
         self.stdout.write(self.style.SUCCESS(
@@ -42,7 +44,7 @@ class Command(BaseCommand):
 
         if options["ignore_recent"]:
             # Pondération pure, sans exclusion des cubeurs récents (bypass la requête DailyChallenge)
-            weights = [gen._cubeur_weight(c) for c in cubeurs]
+            weights = daily_weights(cubeurs)
 
             def pick_fn():
                 return random.choices(cubeurs, weights=weights, k=1)[0]

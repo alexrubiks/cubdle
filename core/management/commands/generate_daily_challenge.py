@@ -5,7 +5,7 @@ import math
 import random
 import requests
 from bs4 import BeautifulSoup
-from core.cubeur_weight import cubeur_weight
+from core.cubeur_weight import daily_weights
 from core.models import DailyChallenge, Cubeur, Competition, CubeurRanking, Event, ChampionshipResult, NationalRecord
 
 CUTOFF = paris_today() - timedelta(days=50)
@@ -192,7 +192,7 @@ class Command(BaseCommand):
         cubeurs = list(Cubeur.objects.filter(is_active=True).exclude(id__in=recent))
         if not cubeurs:
             cubeurs = list(Cubeur.objects.filter(is_active=True))
-        weights = [self._cubeur_weight(c) for c in cubeurs]
+        weights = daily_weights(cubeurs)
         return random.choices(cubeurs, weights=weights, k=1)[0]
     
     def _pick_competition(self):
@@ -313,9 +313,6 @@ class Command(BaseCommand):
 
         comp, event_id = random.choice(valid_pairs)
         return comp, Event.objects.get(id=event_id)
-
-    def _cubeur_weight(self, cubeur):
-        return cubeur_weight(cubeur)
 
     def _competition_weight(self, competition):
         age_days = (paris_today() - competition.date_from).days

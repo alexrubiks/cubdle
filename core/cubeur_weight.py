@@ -1,15 +1,26 @@
 """
 « Notoriété » d'un cubeur, partagée par :
-- le tirage du Cubeur du jour (generate_daily_challenge)
-- la difficulté progressive du mode illimité (core/endless.py)
+- le tirage du Cubeur du jour (generate_daily_challenge) : probabilité = score ** exposant
+- la difficulté progressive du mode infini (core/endless.py) : classement par score
 
-Principe : par groupe d'épreuves, le meilleur rang national donne 100 * 0.965^(rang-1) ;
-les groupes sont additionnés avec des rendements décroissants (x1, x0.5, x0.25…)
-pour ne pas sur-favoriser les généralistes.
+Score = quatre parties additionnées :
+1. Notoriété sur une épreuve : top 5 très connu, top 10 encore bien, au-delà presque rien.
+   Le meilleur groupe d'épreuves compte en entier, puis x0.5, x0.25…
+2. Polyvalence : chaque groupe ajoute quelques points, sans rendement décroissant
+   (être 30e partout, c'est être fort).
+3. Bonus n°1 français, compté une seule fois.
+4. Expérience : nombre de compétitions et de médailles.
+
+Classement utilisé : single pour les épreuves blind, moyenne pour les autres.
+Les épreuves peu pratiquées comptent moins. Dans un groupe, on garde le résultat qui
+rapporte le plus de POINTS, pas le meilleur rang (23e au 3BLD vaut mieux que 15e au 5BLD).
 """
 from collections import defaultdict
+from math import sqrt
 
-from core.models import CubeurRanking
+from django.db.models import Max
+
+from core.models import Cubeur, CubeurRanking
 
 EVENT_GROUPS = {
     "blind": ["333bf", "444bf", "555bf", "333mbf"],
@@ -25,43 +36,104 @@ EVENT_GROUPS = {
     "skewb": ["skewb"],
     "sq1": ["sq1"],
 }
-CUBEUR_WEIGHT_EXPONENT = 2.0  # ajuste ce curseur pour contrôler l'écart top vs reste
+GROUP_OF = {slug: group for group, slugs in EVENT_GROUPS.items() for slug in slugs}
+SINGLE_EVENTS = set(EVENT_GROUPS["blind"])  # classées au single ; les autres à la moyenne
+
+# Réglages
+FAME_POINTS = 300          # points du 1er d'une épreuve
+FAME_HALF_RANK = 9         # rang où il ne reste que la moitié de ces points
+VERSATILITY_POINTS = 600   # plafond théorique, réparti entre tous les groupes
+VERSATILITY_HALF_RANK = 50
+NATIONAL_BEST_BONUS = 150
+FULL_EVENT_SIZE = 300      # une épreuve compte en entier à partir de 300 classés
+COMPETITION_POINTS = 60    # maximum, atteint à 100 compétitions
+COMPETITION_FULL = 100
+MEDAL_POINTS = 60          # maximum, atteint à 200 médailles
+MEDAL_FULL = 200
+
+# Cubeur du jour : plus l'exposant est grand, plus les cubeurs connus sortent souvent
+CUBEUR_WEIGHT_EXPONENT = 1.75
 
 
-def base_score(ranks_by_event):
-    """ranks_by_event : {slug d'épreuve: meilleur rang national}. Renvoie un score >= 1."""
-    group_scores = []
-    for events in EVENT_GROUPS.values():
-        group_ranks = [ranks_by_event[e] for e in events if e in ranks_by_event]
-        if group_ranks:
-            best_rank = min(group_ranks)
-            group_scores.append(100 * (0.965 ** (best_rank - 1)))
+def is_official_result(slug, result_type):
+    """Vrai si ce classement est celui qu'on regarde pour cette épreuve."""
+    return result_type == ("single" if slug in SINGLE_EVENTS else "average")
 
-    if not group_scores:
-        return 1
 
-    group_scores.sort(reverse=True)
-    score = sum(s * (0.5 ** i) for i, s in enumerate(group_scores))
+def event_factor(size):
+    """Poids d'une épreuve selon son nombre de classés (1 à partir de FULL_EVENT_SIZE)."""
+    return sqrt(min(1, size / FULL_EVENT_SIZE))
+
+
+def base_score(ranks, sizes, competitions=0, medals=0):
+    """
+    ranks : {slug: rang national}, sizes : {slug: nombre de classés}.
+    Renvoie un score >= 1.
+    """
+    fame = defaultdict(float)
+    versatility = defaultdict(float)
+    national_best = 0
+    for slug, rank in ranks.items():
+        group = GROUP_OF.get(slug)
+        if group is None:
+            continue
+        factor = event_factor(sizes[slug])
+        event_fame = factor * FAME_POINTS / (1 + ((rank - 1) / (FAME_HALF_RANK - 1)) ** 2)
+        event_versatility = factor * VERSATILITY_POINTS / len(EVENT_GROUPS) / (1 + rank / VERSATILITY_HALF_RANK)
+        fame[group] = max(fame[group], event_fame)
+        versatility[group] = max(versatility[group], event_versatility)
+        if rank == 1:
+            national_best = max(national_best, factor)
+
+    score = (
+        sum(points * 0.5 ** i for i, points in enumerate(sorted(fame.values(), reverse=True)))
+        + sum(versatility.values())
+        + NATIONAL_BEST_BONUS * national_best
+        + COMPETITION_POINTS * sqrt(min(1, competitions / COMPETITION_FULL))
+        + MEDAL_POINTS * sqrt(min(1, medals / MEDAL_FULL))
+    )
     return max(score, 1)
 
 
-def cubeur_weight(cubeur):
-    """Poids de tirage du Cubeur du jour (identique à l'ancien _cubeur_weight)."""
-    rankings = CubeurRanking.objects.filter(cubeur=cubeur, national_rank__isnull=False).select_related("event")
-    ranks_by_event = {r.event.slug: r.national_rank for r in rankings}
-    return base_score(ranks_by_event) ** CUBEUR_WEIGHT_EXPONENT
+def event_sizes():
+    """
+    {slug: nombre de classés}, estimé par le plus grand rang national en base
+    (seuls les cubeurs du top 100 d'une épreuve sont importés, mais avec tous leurs rangs).
+    """
+    rows = (
+        CubeurRanking.objects
+        .filter(cubeur__is_active=True, national_rank__isnull=False)
+        .values_list("event__slug", "result_type")
+        .annotate(size=Max("national_rank"))
+        .order_by()
+    )
+    return {slug: size for slug, result_type, size in rows if is_official_result(slug, result_type)}
 
 
 def scores_for(cubeur_ids):
-    """{cubeur_id: score de notoriété} en une seule requête (pour classer tous les cubeurs)."""
+    """{cubeur_id: score de notoriété}, en trois requêtes quel que soit le nombre de cubeurs."""
     ranks = defaultdict(dict)
+    sizes = event_sizes()
     rows = (
         CubeurRanking.objects
         .filter(cubeur_id__in=cubeur_ids, national_rank__isnull=False)
-        .values_list("cubeur_id", "event__slug", "national_rank")
+        .values_list("cubeur_id", "event__slug", "result_type", "national_rank")
     )
-    for cubeur_id, slug, rank in rows:
-        # single et average coexistent pour une même épreuve : on garde le meilleur des deux
-        current = ranks[cubeur_id].get(slug)
-        ranks[cubeur_id][slug] = rank if current is None else min(current, rank)
-    return {cid: base_score(ranks.get(cid, {})) for cid in cubeur_ids}
+    for cubeur_id, slug, result_type, rank in rows:
+        if is_official_result(slug, result_type):
+            ranks[cubeur_id][slug] = rank
+            sizes.setdefault(slug, rank)  # cubeur inactif seul classé sur l'épreuve
+
+    cubeurs = Cubeur.objects.filter(id__in=cubeur_ids).values_list(
+        "id", "competition_count", "gold_count", "silver_count", "bronze_count",
+    )
+    return {
+        cid: base_score(ranks.get(cid, {}), sizes, competitions, gold + silver + bronze)
+        for cid, competitions, gold, silver, bronze in cubeurs
+    }
+
+
+def daily_weights(cubeurs):
+    """Poids de tirage du Cubeur du jour, dans l'ordre de la liste reçue."""
+    scores = scores_for([c.id for c in cubeurs])
+    return [scores[c.id] ** CUBEUR_WEIGHT_EXPONENT for c in cubeurs]
