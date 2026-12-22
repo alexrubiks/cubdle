@@ -18,6 +18,7 @@ import { mergeSkipLists } from "./skips";
 
 const STORAGE_PREFIX = "cubdle_progress";
 const PENDING_KEY = "cubdle_pending_scores";
+const CACHE_PREFIX = "cubdle_cache_";
 
 export const GAMES = ["cubeur", "compet", "ranking", "podium", "nr", "location"];
 
@@ -229,10 +230,35 @@ export function addSkip(game, entry) {
   }).skips[game];
 }
 
-/** Déconnexion : on oublie toute la progression et les scores en attente. */
+/** Déconnexion : on oublie toute la progression, les scores en attente et les caches. */
 export function resetProgress() {
   getStoredDayKeys().forEach((key) => localStorage.removeItem(key));
   localStorage.removeItem(PENDING_KEY);
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith(CACHE_PREFIX))
+    .forEach((key) => localStorage.removeItem(key));
+}
+
+// ── Dernières réponses du serveur (joueur connecté) ──
+// Affichées tout de suite au chargement (série 🔥, calendrier), puis remplacées
+// par la réponse fraîche : plus de valeur fausse pendant le chargement.
+
+/** { date, value } enregistré par writeServerCache, ou null. `date` = jour (Paris) de l'enregistrement. */
+export function readServerCache(name) {
+  try {
+    const data = JSON.parse(localStorage.getItem(CACHE_PREFIX + name));
+    return data && typeof data === "object" && "value" in data ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeServerCache(name, value) {
+  try {
+    localStorage.setItem(CACHE_PREFIX + name, JSON.stringify({ date: getParisToday(), value }));
+  } catch {
+    // localStorage plein ou indisponible : on se passe du cache
+  }
 }
 
 // ── Synchro serveur : LA fonction ──

@@ -8,7 +8,7 @@ import CubdleLogo from '../components/ui/CubdleLogo';
 import { API_URLS } from '../utils';
 import { ARCHIVE_START, ARCHIVE_DELAY_DAYS, addDays, formatDateFr, getLastArchiveDate, getParisToday, isLaunched } from '../utils/dates';
 import { GAMES, archiveGames, archivePath } from '../utils/games';
-import { getLocalDoneByDate } from '../utils/localProgress';
+import { getLocalDoneByDate, readServerCache, writeServerCache } from '../utils/localProgress';
 
 /*
  * Anciens défis : calendrier continu (une ligne = une semaine), scrollable,
@@ -49,6 +49,15 @@ function cellColor(done, total) {
   return 'bg-cubdle-red';
 }
 
+/** Union des jeux terminés par date : {date: [slugs]}. */
+function mergeDone(local, server) {
+  const merged = { ...local };
+  for (const [date, games] of Object.entries(server || {})) {
+    merged[date] = [...new Set([...(merged[date] ?? []), ...games])];
+  }
+  return merged;
+}
+
 export default function Archives() {
   const today = getParisToday();
   const lastPlayable = getLastArchiveDate(today);
@@ -56,7 +65,14 @@ export default function Archives() {
   const weeks = useMemo(() => buildWeeks(ARCHIVE_START, today), [today]);
 
   const [selected, setSelected] = useState(lastPlayable);
-  const [doneByDate, setDoneByDate] = useState(() => getLocalDoneByDate());
+  // Connecté : on affiche le dernier calendrier reçu du serveur (+ cet appareil), puis
+  // le frais. Sans calendrier gardé, rien de coloré tant que le serveur n'a pas répondu
+  // (la progression de cet appareil seul serait fausse). Invité : le local fait foi.
+  const [doneByDate, setDoneByDate] = useState(() => {
+    if (!localStorage.getItem('access_token')) return getLocalDoneByDate();
+    const cached = readServerCache('summary');
+    return cached ? mergeDone(getLocalDoneByDate(), cached.value) : {};
+  });
   const scrollRef = useRef(null);
 
   // On arrive en bas du calendrier (les jours les plus récents)
@@ -69,15 +85,11 @@ export default function Archives() {
     const token = localStorage.getItem('access_token');
     if (!token) return;
     fetch(API_URLS.progressSummary, { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => (r.ok ? r.json() : {}))
+      .then((r) => (r.ok ? r.json() : null))
       .then((server) => {
-        setDoneByDate((local) => {
-          const merged = { ...local };
-          for (const [date, games] of Object.entries(server)) {
-            merged[date] = [...new Set([...(merged[date] ?? []), ...games])];
-          }
-          return merged;
-        });
+        if (!server) return; // erreur : on garde l'affichage actuel
+        writeServerCache('summary', server);
+        setDoneByDate(mergeDone(getLocalDoneByDate(), server));
       })
       .catch(() => {});
   }, []);
