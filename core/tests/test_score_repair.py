@@ -110,18 +110,34 @@ class ScoreRepairTests(TestCase):
         self.assertEqual(self.score("nr").score, 1)
 
     def test_reconcile_command(self):
-        DailyProgress.objects.create(user=self.user, date=date(2026, 11, 20),
+        DailyProgress.objects.create(user=self.user, date=date(2026, 12, 5),
                                      podium_guesses=[g(1, True), g(2)], podium_done=True,
                                      ranking_guesses=[{"rank": 1, "distance": 0}], ranking_done=True)
         DailyProgress.objects.create(user=self.user, date=date(2026, 7, 1),  # avant ARCHIVE_START : ignoré
                                      cubeur_guesses=[g(1, True)], cubeur_done=True)
         out = StringIO()
-        with at_paris(2026, 12, 1):
+        with at_paris(2026, 12, 22):
             call_command("reconcile_scores", stdout=out)
         self.assertEqual(Score.objects.count(), 0)  # lecture seule
         self.assertIn("1 score(s) à créer", out.getvalue())
-        with at_paris(2026, 12, 1):
+        with at_paris(2026, 12, 22):
             call_command("reconcile_scores", "--apply", stdout=StringIO())
-        s = self.score("podium", date(2026, 11, 20))
+        s = self.score("podium", date(2026, 12, 5))
         self.assertEqual((s.score, s.is_late), (1, True))
         self.assertEqual(Score.objects.count(), 1)
+
+    def test_reconcile_command_before_launch_is_on_time(self):
+        # Avant le 1er décembre, pas d'archives : la partie a été jouée le jour même
+        day = date(2026, 11, 14)
+        DailyProgress.objects.create(user=self.user, date=day,
+                                     podium_guesses=[g(1, True), g(2)], podium_done=True,
+                                     ranking_guesses=[{"rank": 4}, {"rank": 2}], ranking_done=True,
+                                     cubeur_done=True)  # terminé sans essai en base
+        out = StringIO()
+        with at_paris(2026, 12, 22):
+            call_command("reconcile_scores", "--apply", stdout=out)
+        self.assertEqual((self.score("podium", day).score, self.score("podium", day).is_late), (1, False))
+        self.assertEqual((self.score("ranking", day).score, self.score("ranking", day).is_late), (2, False))
+        self.assertIsNone(self.score("cubeur", day))
+        self.assertIn("aucun essai en base", out.getvalue())
+        self.assertIn("(direct)", out.getvalue())

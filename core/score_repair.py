@@ -11,7 +11,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from core.dates import ARCHIVE_START, is_playable, today as paris_today
+from core.dates import ARCHIVE_START, LAUNCH_DATE, is_playable, today as paris_today
 from core.models import DailyChallenge, Game, Score
 from core.progress import skips_total
 
@@ -144,10 +144,28 @@ def ensure_scores(progress, now=None):
     return repaired
 
 
+def _why_impossible(progress, slug, challenge):
+    """Explication lisible quand score_from_progress renvoie None (pour la commande)."""
+    if slug == "location":
+        if not progress.location_guess:
+            return "aucun point posé en base"
+        if challenge is None or challenge.location_competition is None:
+            return "défi du jour introuvable"
+        return f"point posé illisible : {progress.location_guess!r}"
+    field = f"{slug}_guesses"
+    raw = getattr(progress, field) or []
+    if not raw:
+        return "aucun essai en base"
+    return f"essais illisibles ({len(raw)} élément(s), ex. {raw[0]!r})"
+
+
 def repair_old_progress(progress, apply=False):
     """
     Pour la commande reconcile_scores (données déjà en base).
-    On ignore l'heure réelle de ces parties : on les crée en retard, sauf le jour même.
+
+    L'heure réelle de ces parties est inconnue. Avant le lancement des archives
+    (LAUNCH_DATE), on ne pouvait jouer que le défi du jour : ces scores sont
+    créés « en direct ». À partir du lancement, en retard (sauf aujourd'hui).
     Renvoie [(jeu, valeur ou None, raison si ignoré)].
     """
     report = []
@@ -155,7 +173,7 @@ def repair_old_progress(progress, apply=False):
         return report
 
     today = paris_today()
-    is_late = progress.date != today
+    is_late = progress.date != today and progress.date >= LAUNCH_DATE
     challenge = DailyChallenge.objects.filter(date=progress.date).select_related("location_competition").first()
 
     for slug in missing_scores(progress):
@@ -164,7 +182,7 @@ def repair_old_progress(progress, apply=False):
             continue
         value = score_from_progress(progress, slug, challenge)
         if value is None:
-            report.append((slug, None, "score impossible à recalculer"))
+            report.append((slug, None, f"score impossible à recalculer : {_why_impossible(progress, slug, challenge)}"))
             continue
         game = Game.objects.filter(slug=slug).first()
         if game is None:
