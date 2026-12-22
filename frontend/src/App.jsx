@@ -22,7 +22,10 @@ import { API_URLS } from './utils';
 import { resetProgress, syncProgress } from "./utils/localProgress";
 import { getParisToday, useParisToday } from './utils/dates';
 import Admin from './pages/Admin';
-import InfiniteMode from './pages/InfiniteMode';
+import InfiniteCubeur from './pages/InfiniteCubeur';
+import InfiniteCompet from './pages/InfiniteCompet';
+import InfinitePodium from './pages/InfinitePodium';
+import InfiniteNR from './pages/InfiniteNR';
 import GameRoute from './components/GameRoute';
 import GuessNR from './pages/GuessNR';
 import Archives from './pages/Archives';
@@ -65,6 +68,9 @@ export default function App() {
       '/location': 'Devine la localisation · Cubdle',
       '/archives': 'Anciens défis · Cubdle',
       '/infini': 'Mode infini · Cubdle',
+      '/infini/competition': 'Mode infini Compétition · Cubdle',
+      '/infini/podium': 'Mode infini Podium · Cubdle',
+      '/infini/nr': 'Mode infini NR · Cubdle',
       '/privacy': 'Politique de confidentialité · Cubdle',
       '/legal': 'Mentions légales · Cubdle',
     };
@@ -135,9 +141,9 @@ export default function App() {
   // Avant le lancement, on attend /auth/me (qui dit si on est admin) avant de rediriger.
   const meLoaded = Boolean(user && 'is_supporter' in user);
   const waitingForMe = Boolean(localStorage.getItem('access_token')) && !meLoaded;
-  const infiniteRoute = isLaunched(today) || user?.is_admin || user?.early_access
-    ? <InfiniteMode />
-    : waitingForMe ? null : <Navigate to="/" replace />;
+  const infiniteRoute = (page) => (isLaunched(today) || user?.is_admin || user?.early_access
+    ? page
+    : waitingForMe ? null : <Navigate to="/" replace />);
 
   return (
     <UserContext.Provider value={userContext}>
@@ -163,7 +169,10 @@ export default function App() {
           <Route path="/location" element={<GameRoute key={today} date={today}><GuessLocation /></GameRoute>} />
           <Route path="/archives" element={isLaunched(today) ? <Archives /> : <Navigate to="/" replace />} />
           <Route path="/admin" element={<Admin />} />
-          <Route path="/infini" element={infiniteRoute} />
+          <Route path="/infini" element={infiniteRoute(<InfiniteCubeur />)} />
+          <Route path="/infini/competition" element={infiniteRoute(<InfiniteCompet />)} />
+          <Route path="/infini/podium" element={infiniteRoute(<InfinitePodium />)} />
+          <Route path="/infini/nr" element={infiniteRoute(<InfiniteNR />)} />
           <Route path="/archives/:date/:game" element={<ArchiveGame />} />
           <Route
             path="/nr"

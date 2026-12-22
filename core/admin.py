@@ -143,13 +143,13 @@ class NationalRecordAdmin(admin.ModelAdmin):
 
 @admin.register(EndlessPlayer)
 class EndlessPlayerAdmin(admin.ModelAdmin):
-    list_display = ("user", "tokens", "tokens_refreshed_at")
+    list_display = ("user", "game", "tokens", "tokens_refreshed_at")
     search_fields = ("user__pseudo", "user__wca_id")
 
 
 @admin.register(EndlessRun)
 class EndlessRunAdmin(admin.ModelAdmin):
-    list_display = ("user", "status", "found_count", "errors_total", "lives", "started_at", "ended_at")
-    list_filter = ("status",)
+    list_display = ("user", "game", "status", "found_count", "errors_total", "lives", "started_at", "ended_at")
+    list_filter = ("game", "status")
     search_fields = ("user__pseudo", "user__wca_id")
     raw_id_fields = ("target", "base")

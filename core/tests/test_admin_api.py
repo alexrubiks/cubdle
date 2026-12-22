@@ -104,7 +104,7 @@ class AdminApiTests(TestCase):
         self.assertEqual(next(r for r in client.get("/api/admin/users/").data if r["pseudo"] == "Bob")["endless_tokens"], 0)
         r = client.patch(f"/api/admin/users/{self.bob.id}/", {"endless_tokens": 3}, format="json")
         self.assertEqual(r.data["endless_tokens"], 3)
-        self.assertEqual(EndlessPlayer.objects.get(user=self.bob).tokens, 3)
+        self.assertEqual({p.tokens for p in EndlessPlayer.objects.filter(user=self.bob)}, {3})  # tous les jeux
         # un joueur qui n'a jamais joué au mode infini a ses 3 jetons
         self.assertEqual(client.get(f"/api/admin/users/?q=MART").data[0]["endless_tokens"], 3)
         self.assertEqual(client.patch(f"/api/admin/users/{self.bob.id}/", {"endless_tokens": 9}, format="json").status_code, 400)

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import UserBadge from './UserBadge';
-import { fetchEndlessLeaderboard, isLoggedIn, levelReached } from '../../utils/endless';
+import { fetchEndlessLeaderboard, isLoggedIn } from '../../utils/endless';
 
-/** Classement du mode infini : la meilleure partie de chaque joueur. */
-export default function EndlessBoard({ limit = null, compact = false }) {
+/** Classement d'un mode infini : la meilleure partie de chaque joueur. (key={game} pour changer de jeu) */
+export default function EndlessBoard({ game = 'cubeur', limit = null, compact = false }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
   const logged = isLoggedIn();
@@ -11,13 +11,13 @@ export default function EndlessBoard({ limit = null, compact = false }) {
   useEffect(() => {
     if (!logged) return;
     let cancelled = false;
-    fetchEndlessLeaderboard().then(({ ok, data }) => {
+    fetchEndlessLeaderboard(game).then(({ ok, data }) => {
       if (cancelled) return;
       if (ok) setRows(data);
       else setError(data?.error ?? 'Classement indisponible.');
     });
     return () => { cancelled = true; };
-  }, [logged]);
+  }, [logged, game]);
 
   const message = (text) => (
     <p className="font-body text-sm text-black/50 text-center py-4">{text}</p>
@@ -26,7 +26,7 @@ export default function EndlessBoard({ limit = null, compact = false }) {
   if (!logged) return message('Connecte-toi avec ton compte WCA pour voir le classement du mode infini.');
   if (error) return message(error);
   if (rows === null) return message('Chargement...');
-  if (rows.length === 0) return message('Personne n\'a encore trouvé de cubeur. À toi de jouer !');
+  if (rows.length === 0) return message('Personne n\'a encore passé le niveau 1. À toi de jouer !');
 
   let shown = limit ? rows.slice(0, limit) : rows;
   // En version courte, on ajoute sa propre ligne si on est plus bas
@@ -48,13 +48,13 @@ export default function EndlessBoard({ limit = null, compact = false }) {
             <span className="font-title font-extrabold w-6 text-center shrink-0 max-[425px]:text-xs">{row.rank}</span>
             <div className="flex flex-col min-w-0">
               <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
-                <UserBadge creator={row.is_creator} supporter={row.is_supporter} />
+                <UserBadge creator={row.is_creator} supporter={row.is_supporter} endless={row.endless_badges} />
                 <span className="truncate leading-tight pt-px">{row.pseudo}</span>
               </span>
             </div>
           </div>
           <span className="shrink-0 font-title font-extrabold text-base max-[425px]:text-sm">
-            <span className="font-body text-xs font-bold text-black/50">Niv. </span>{levelReached(row.found_count)}
+            <span className="font-body text-xs font-bold text-black/50">Niv. </span>{row.level}
           </span>
         </div>
       ))}

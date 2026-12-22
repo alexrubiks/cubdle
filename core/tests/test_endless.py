@@ -291,7 +291,7 @@ class EndlessApiTests(TestCase):
         self.assertIsNotNone(self.active().level_reached_at)  # départage du classement
         self.guess(self.wrong_id(self.active()))
         data = self.client_for(self.alice).get("/api/endless/").data
-        self.assertEqual(data["best"], {"found_count": 1, "errors_total": 1})
+        self.assertEqual(data["best"], {"found_count": 1, "errors_total": 1, "level": 2})
         self.assertEqual(data["run"]["level"], 2)
         self.assertEqual(len(data["run"]["guesses"]), 1)
         self.assertIsNotNone(data["run"]["base"])

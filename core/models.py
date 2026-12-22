@@ -16,6 +16,8 @@ class User(models.Model):
     # série en cours au 30/11 au soir, et meilleure série d'avant le 1er décembre
     streak_carry = models.PositiveIntegerField(default=0)
     streak_best_before = models.PositiveIntegerField(default=0)
+    # Badges des modes infinis, gardés à vie : {jeu: palier} (cf. core.endless.award_badge)
+    endless_badges = models.JSONField(default=dict, blank=True)
 
     # Compatibilité avec request.user.is_authenticated (DRF / progress.py)
     is_authenticated = True
@@ -269,31 +271,40 @@ class NationalRecord(models.Model):
 ################################################################################
 
 class EndlessPlayer(models.Model):
-    """Jetons de partie du mode illimité (recalculés à la volée, cf. core/endless.py)."""
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="endless")
+    """Jetons de partie du mode illimité, par jeu (recalculés à la volée, cf. core/endless.py)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="endless")
+    game = models.CharField(max_length=10, default="cubeur")  # clé de core.endless.RULES
     tokens = models.PositiveSmallIntegerField(default=3)
     # Point de départ de la recharge en cours (ignoré quand les jetons sont au max)
     tokens_refreshed_at = models.DateTimeField()
 
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "game"], name="unique_endless_player_game")]
+
     def __str__(self):
-        return f"{self.user} : {self.tokens} jeton(s)"
+        return f"{self.user} ({self.game}) : {self.tokens} jeton(s)"
 
 
 class EndlessRun(models.Model):
     """
-    Une partie du mode illimité : une suite de cubeurs à deviner.
-    Le cubeur trouvé devient la « ligne de départ » (base) du niveau suivant.
+    Une partie du mode illimité : une suite de réponses à deviner (cubeurs, NR…).
+    Cubeur et Compét : la réponse trouvée devient la « ligne de départ » du niveau suivant.
+    NR et Podium : pas de starter ni de départ.
+    targets et guesses contiennent des identifiants propres au jeu (cf. core/endless_*.py).
     """
     STATUS_ACTIVE = "active"
     STATUS_LOST = "lost"
     STATUS_ABANDONED = "abandoned"
+    STATUS_COMPLETED = "completed"  # plus rien à deviner : mode terminé
     STATUS_CHOICES = [
         (STATUS_ACTIVE, "En cours"),
         (STATUS_LOST, "Perdue"),
         (STATUS_ABANDONED, "Abandonnée"),
+        (STATUS_COMPLETED, "Terminée"),
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="endless_runs")
+    game = models.CharField(max_length=10, default="cubeur")  # clé de core.endless.RULES
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
 
     lives = models.PositiveSmallIntegerField()
@@ -306,6 +317,8 @@ class EndlessRun(models.Model):
     target = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     starter = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     base = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    # Compét : son starter (la réponse et le départ se déduisent de targets)
+    starter_competition = models.ForeignKey(Competition, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     guesses = models.JSONField(default=list)   # ids des mauvaises propositions du niveau en cours
     targets = models.JSONField(default=list)   # ids de tous les cubeurs tirés, dans l'ordre (dernier = en cours)
     # Niveaux terminés : [{level, target: {id, name}, attempts, rows: [{id, name, kind, comparison}]}]
@@ -316,16 +329,17 @@ class EndlessRun(models.Model):
     ended_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        indexes = [models.Index(fields=["user", "status"])]
+        indexes = [models.Index(fields=["user", "game", "status"])]
 
     @property
     def level(self):
-        return self.found_count + 1
+        """Niveau en cours ou atteint ; dernier niveau réussi si le jeu est terminé."""
+        return self.found_count + (self.status != self.STATUS_COMPLETED)
 
     @property
     def awaiting_starter(self):
         """Partie qui attend son starter : la toute 1re proposition, gratuite."""
-        return self.status == self.STATUS_ACTIVE and self.target_id is None
+        return self.game in ("cubeur", "compet") and self.status == self.STATUS_ACTIVE and not self.targets
 
     def __str__(self):
         return f"{self.user} — {self.found_count} trouvé(s) ({self.status})"

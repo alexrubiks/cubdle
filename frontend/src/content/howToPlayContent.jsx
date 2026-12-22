@@ -1,4 +1,16 @@
+import { SHOW_BADGES } from '../utils/endless';
 import { Crown } from 'lucide-react';
+/** Paliers des badges du mode infini (mêmes seuils que BADGE_STEPS, core/endless.py ; l'arc-en-ciel reste secret). */
+function badgeRules(bronze, silver, gold) {
+  if (!SHOW_BADGES) return null;
+  return (
+    <>
+      ∞ Réussis <strong>{bronze}</strong>, <strong>{silver}</strong> puis <strong>{gold} niveaux</strong> dans une partie pour gagner le badge de <strong>bronze</strong>, d'<strong>argent</strong> puis d'<strong>or</strong>.
+      <br /><br />
+    </>
+  );
+}
+
 export const HOW_TO_PLAY_CONTENT = {
   general: {
     title: "Comment jouer à Cubdle",
@@ -28,13 +40,13 @@ export const HOW_TO_PLAY_CONTENT = {
         <br /><br />
         Tu as manqué un jour ? Tu peux <strong>rattraper les défis manqués</strong> à partir de 10 jours après leur date, depuis « Anciens défis » (hors classement).
         <br /><br />
-        ∞ Envie de jouer encore ? Le <strong>mode infini</strong> enchaîne les cubeurs à deviner, de plus en plus durs, jusqu'à ce que tu n'aies plus de vies.
+        ∞ Envie de jouer encore ? Le <strong>mode infini</strong> enchaîne les cubeurs, les compétitions, les podiums ou les NR à deviner, de plus en plus durs, jusqu'à ce que tu n'aies plus de vies.
       </>
     ),
   },
 
   infini: {
-    title: "Mode infini",
+    title: "Mode infini Cubeur",
     body: (
       <>
         Devine des <strong>cubeurs à la suite</strong>, sans limite : à chaque cubeur trouvé, tu passes au <strong>niveau suivant</strong>, et les cubeurs sont de moins en moins connus.
@@ -47,9 +59,72 @@ export const HOW_TO_PLAY_CONTENT = {
         <br /><br />
         💡 Après <strong>3 erreurs</strong> sur un même cubeur, la première lettre de son nom est dévoilée, puis une de plus toutes les 3 erreurs.
         <br /><br />
-        🪙 Tu as <strong>3 jetons de partie</strong> : lancer une partie en coûte un, et tu en regagnes un <strong>toutes les heures</strong>. Une seule partie à la fois : en relancer une termine celle en cours.
+        {badgeRules(30, 50, 100)}
+        🪙 Tu as <strong>3 jetons de partie</strong> : lancer une partie en coûte un, et tu en regagnes un <strong>toutes les heures</strong>. Une seule partie à la fois par jeu : en relancer une termine celle en cours.
         <br /><br />
         🏆 Le classement retient ta <strong>meilleure partie</strong> : le niveau le plus haut ; à égalité, le premier à l'avoir atteint. Le mode infini est réservé aux joueurs connectés.
+      </>
+    ),
+  },
+
+  infini_compet: {
+    title: "Mode infini Compétition",
+    body: (
+      <>
+        Devine des <strong>compétitions à la suite</strong>, sans limite : à chaque compétition trouvée, tu passes au <strong>niveau suivant</strong>, et les compétitions sont de moins en moins connues : d'abord les plus récentes, les plus grosses et les championnats.
+        <br /><br />
+        🎲 Ta toute première proposition, le <strong>starter</strong>, est gratuite : elle te sert de point de départ.
+        <br /><br />
+        ❤️ Tu commences avec <strong>10 vies</strong>. Chaque mauvaise proposition en coûte une, chaque compétition trouvée t'en rend une (10 au maximum). Plus de vies, partie terminée !
+        <br /><br />
+        🔁 La compétition que tu viens de trouver devient ta <strong>ligne de départ</strong> pour la suivante : ses cases sont comparées à la nouvelle compétition à deviner. Elle est gratuite et ne coûte pas de vie.
+        <br /><br />
+        💡 Après <strong>3 erreurs</strong> sur une même compétition, la première lettre de son nom est dévoilée, puis une de plus toutes les 3 erreurs.
+        <br /><br />
+        {badgeRules(30, 50, 100)}
+        🪙 Tu as <strong>3 jetons de partie</strong> : lancer une partie en coûte un, et tu en regagnes un <strong>toutes les heures</strong>. Une seule partie à la fois par jeu : en relancer une termine celle en cours.
+        <br /><br />
+        🏆 Le classement retient ta <strong>meilleure partie</strong> : le niveau le plus haut ; à égalité, le premier à l'avoir atteint. Le mode infini est réservé aux joueurs connectés.
+      </>
+    ),
+  },
+
+  infini_podium: {
+    title: "Mode infini Podium",
+    body: (
+      <>
+        Des <strong>podiums de championnats de France à la suite</strong> : trouve toutes les personnes du podium pour passer au niveau suivant.
+        <br /><br />
+        📅 Les premiers niveaux piochent dans les championnats les <strong>plus récents</strong>, puis de plus en plus anciens s'y ajoutent.
+        <br /><br />
+        ❤️ Tu commences avec <strong>10 vies</strong>. Chaque personne hors du podium en coûte une, et tu en regagnes une <strong>tous les 5 niveaux</strong> (10 au maximum).
+        <br /><br />
+        💡 Après <strong>3 erreurs</strong> sur un même podium, la première lettre de chaque nom est dévoilée, puis une de plus toutes les 3 erreurs.
+        <br /><br />
+        📚 Un podium ne tombe <strong>jamais deux fois</strong> dans une partie.
+        <br /><br />
+        {badgeRules(30, 50, 100)}
+        🪙 Tu as <strong>3 jetons</strong> rien que pour ce jeu, et tu en regagnes un <strong>toutes les heures</strong>. Le classement retient ta <strong>meilleure partie</strong>.
+      </>
+    ),
+  },
+
+  infini_nr: {
+    title: "Mode infini NR",
+    body: (
+      <>
+        Des <strong>records de France à la suite</strong> : on te donne l'épreuve, le temps et la date, à toi de trouver <strong>qui</strong> l'a établi.
+        <br /><br />
+        📅 Les premiers niveaux piochent dans les records les <strong>plus récents</strong>, puis de plus en plus anciens s'y ajoutent.
+        <br /><br />
+        ❤️ Tu commences avec <strong>5 vies</strong>. Chaque erreur en coûte une, et tu en regagnes une <strong>tous les 5 niveaux</strong> (5 au maximum).
+        <br /><br />
+        💡 Après <strong>2 erreurs</strong> sur un même record, la première lettre du nom est dévoilée, puis une de plus toutes les 2 erreurs.
+        <br /><br />
+        📚 Un record ne tombe <strong>jamais deux fois</strong> dans une partie.
+        <br /><br />
+        {badgeRules(50, 100, 200)}
+        🪙 Tu as <strong>3 jetons</strong> rien que pour ce jeu, et tu en regagnes un <strong>toutes les heures</strong>. Le classement retient ta <strong>meilleure partie</strong>.
       </>
     ),
   },

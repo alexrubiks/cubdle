@@ -83,6 +83,7 @@ def me(request):
         "pseudo": request.user.pseudo,
         "is_supporter": request.user.is_supporter,
         "is_creator": request.user.is_creator,
+        "endless_badges": request.user.endless_badges,
         # Jours joués depuis le lancement (même calcul que la page /admin)
         "days_played": Score.objects.filter(user=request.user, date__gte=ARCHIVE_START)
             .values("date").distinct().count(),
@@ -571,7 +572,23 @@ def guess_compet(request):
     target = challenge.competition
     correct = guessed.id == target.id
 
-    comparison = {
+    comparison = competition_comparison(guessed, target)
+
+    return Response({
+        "correct": correct,
+        "guessed_name": guessed.name,
+        "comparison": comparison,
+        "hint": None if correct else build_hint(
+            target.name,
+            len(guessed_keys(request, guessed.id) - {target.id}) + client_skipped(request),
+            first_at=5,
+            every=5,
+        ),
+    })
+
+def competition_comparison(guessed, target):
+    """Cases de « Devine la compétition » (jeu du jour et mode infini)."""
+    return {
         "month": _compare_set_string(guessed.month, target.month),
         "year": _compare_set_string(guessed.year, target.year),
         "participant_count": _compare_numeric(
@@ -592,17 +609,6 @@ def guess_compet(request):
         ),
     }
 
-    return Response({
-        "correct": correct,
-        "guessed_name": guessed.name,
-        "comparison": comparison,
-        "hint": None if correct else build_hint(
-            target.name,
-            len(guessed_keys(request, guessed.id) - {target.id}) + client_skipped(request),
-            first_at=5,
-            every=5,
-        ),
-    })
 
 def _compare_events(guessed_events, target_events):
     guessed_set = set(guessed_events)
@@ -1385,6 +1391,7 @@ def daily_leaderboard(request):
             "pseudo": s.user.pseudo,
             "is_supporter": s.user.is_supporter,
             "is_creator": s.user.is_creator,
+            "endless_badges": s.user.endless_badges,
             "score": s.score,
             "is_late": s.is_late,
             "crowned": s.user_id in crowned,

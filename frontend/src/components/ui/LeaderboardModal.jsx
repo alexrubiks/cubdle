@@ -7,6 +7,7 @@ import { loadProgress } from '../../utils/localProgress';
 import LeaderboardModalLegacy from './LeaderboardModalLegacy';
 import UserBadge from './UserBadge';
 import EndlessBoard from './EndlessBoard';
+import { ENDLESS_GAMES, SHOW_BADGES } from '../../utils/endless';
 import { useArchiveDate } from '../../utils/archiveContext';
 
 /*
@@ -272,8 +273,8 @@ function CrownBadge() {
  * Ligne de classement. subFull : le contenu sous le pseudo (pastilles du Général) passe
  * sur une 2e ligne qui prend toute la largeur, sous le pseudo ET sous les points.
  */
-function Row({ rank, pseudo, right, sub, subFull = false, isMe, faded, crowned, supporter, creator }) {
-  const hasBadge = crowned || creator || supporter;
+function Row({ rank, pseudo, right, sub, subFull = false, isMe, faded, crowned, supporter, creator, endless }) {
+  const hasBadge = crowned || creator || supporter || (SHOW_BADGES && Object.keys(endless ?? {}).length > 0);
   return (
     <div
       className={`
@@ -293,7 +294,7 @@ function Row({ rank, pseudo, right, sub, subFull = false, isMe, faded, crowned, 
           {hasBadge && (
             <span className="inline-flex items-center shrink-0">
               {crowned && <CrownBadge />}
-              <UserBadge creator={creator} supporter={supporter} />
+              <UserBadge creator={creator} supporter={supporter} endless={endless} />
             </span>
           )}
           {/* leading-tight : truncate coupe tout ce qui dépasse, y compris le bas des g, j, p, y */}
@@ -314,13 +315,14 @@ export default function LeaderboardModal(props) {
   return isLaunched() ? <LeaderboardModalV2 {...props} /> : <LeaderboardModalLegacy {...props} />;
 }
 
-function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
+function LeaderboardModalV2({ onClose, initialGame = GENERAL, initialEndless = 'cubeur' }) {
   const today = getParisToday();
   // Ouvert depuis un jeu en archive : on affiche directement le jour du défi
   const archiveDate = useArchiveDate();
   // Date de référence : jour affiché, ou un jour de la semaine / du mois affiché
   const [date, setDate] = useState(archiveDate ?? today);
   const [activeTab, setActiveTab] = useState(initialGame);
+  const [endlessTab, setEndlessTab] = useState(initialEndless);
   const [period, setPeriod] = useState("day");
   const [showLate, setShowLate] = useState(() => readPref("cubdle_lb_late"));
   const [showPoints, setShowPoints] = useState(() => readPref("cubdle_lb_points"));
@@ -464,9 +466,24 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
 
         {/* PÉRIODE + SÉLECTEUR (communs à tous les onglets, sauf le mode infini) */}
         {infini ? (
-          <p className="mt-4 max-[425px]:mt-3 text-center font-body text-xs text-black/60">
-            Meilleure partie de chaque joueur : le niveau le plus haut ; à égalité, le premier à l'avoir atteint.
-          </p>
+          <div className="mt-4 max-[425px]:mt-3 flex flex-col items-center gap-2">
+            <div className="flex rounded-xl border-2 border-black overflow-hidden">
+              {ENDLESS_GAMES.map((g) => (
+                <button
+                  key={g.slug}
+                  onClick={() => setEndlessTab(g.slug)}
+                  aria-pressed={endlessTab === g.slug}
+                  className={`px-4 py-1 max-[425px]:px-2.5 font-body font-bold text-xs border-r-2 border-black last:border-r-0
+                    ${endlessTab === g.slug ? "bg-black text-white" : "bg-white hover:bg-cubdle-yellow/20"}`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-center font-body text-xs text-black/60">
+              Meilleure partie de chaque joueur : le niveau le plus haut ; à égalité, le premier à l'avoir atteint.
+            </p>
+          </div>
         ) : (
         <div className="mt-4 max-[425px]:mt-3 flex flex-col items-center gap-2">
           <div className="flex rounded-xl border-2 border-black overflow-hidden">
@@ -555,7 +572,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
         {/* LISTE */}
         <div className="mt-4 max-[425px]:mt-3 flex-1 overflow-y-auto">
           {infini ? (
-            <EndlessBoard />
+            <EndlessBoard key={endlessTab} game={endlessTab} />
           ) : locked ? (
             <div className="flex flex-col items-center gap-3 py-6 text-center">
               <Lock size={28} strokeWidth={2.5} />
@@ -586,6 +603,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
                 crowned={row.crowned}
                 supporter={row.is_supporter}
                 creator={row.is_creator}
+                endless={row.endless_badges}
                 subFull={period === "day"}
                 sub={
                   period === "day"
@@ -633,6 +651,7 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL }) {
                   crowned={entry.crowned}
                   supporter={entry.is_supporter}
                   creator={entry.is_creator}
+                  endless={entry.endless_badges}
                   faded={entry.is_late}
                   right={
                     <div className="flex flex-col items-end">

@@ -4,7 +4,7 @@ import { isLaunched } from '../utils/dates';
 import { API_URLS, isHomonym } from '../utils';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import VictoryCard from '../components/ui/VictoryCard';
-import { formatRecordValue } from '../utils';
+import { PodiumInfos, PodiumTable } from '../components/games/PodiumTable';
 import GameNavCard from '../components/ui/GameNavCard';
 import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
@@ -27,9 +27,6 @@ function buildShareTextPodium(guesses, challenge) {
   ].join('\n');
 }
 
-const MEDALS = { 1: "🥇", 2: "🥈", 3: "🥉" };
-const MEDAL_COLORS = { 1: "bg-yellow-300/50", 2: "bg-gray-300/70", 3: "bg-orange-300/50" };
-
 /**
  * Lignes du podium (une par personne classée 3e ou mieux, ex æquo compris),
  * remplies avec les bonnes réponses. `positions` vient du défi (ex : [1, 2, 2]).
@@ -51,116 +48,6 @@ function normalizeHints(hints, positions) {
   if (Array.isArray(hints)) return hints;
   return positions.map((pos) => hints?.[pos] ?? "");
 }
-
-/**
- * Valeur sur laquelle la personne est classée : moyenne, ou single (finale en
- * "Best of", BLD, ou moyenne DNF dans une finale à la moyenne -> mention "single").
- */
-function ScoreCell({ score, scoreType, rankedBy, eventSlug }) {
-  if (score == null) return "—";
-  const type = scoreType ?? rankedBy;
-  return (
-    <div className="flex flex-col items-center leading-tight">
-      <span>{score > 0 ? formatRecordValue(score, eventSlug, type) : "DNF"}</span>
-      {type === "single" && rankedBy === "average" && (
-        <span className="font-body text-[0.625rem] font-normal uppercase tracking-wide text-black/50">single</span>
-      )}
-    </div>
-  );
-}
-
-function scoreHeader(rankedBy, eventSlug) {
-  if (eventSlug === "333mbf") return "Score";
-  return rankedBy === "average" ? "Moyenne" : "Single";
-}
-
-function PodiumRow({ medal, cubeur, eventSlug, color, hint, rankedBy }) {
-  return (
-    <div
-      className={`grid grid-cols-3 items-center border-b border-black/10 font-body text-sm ${
-        cubeur ? color : ''
-      }`}
-    >
-      <div className="px-3 py-3 text-center text-xl">
-        {medal}
-      </div>
-
-      <div className="px-3 py-3 font-bold">
-        {cubeur
-          ? cubeur.name
-          : (hint ? `${hint}...` : "???")}
-      </div>
-
-      <div className="px-3 py-3 text-center font-bold">
-        {cubeur
-          ? <ScoreCell score={cubeur.score} scoreType={cubeur.score_type} rankedBy={rankedBy} eventSlug={eventSlug} />
-          : "??"}
-      </div>
-    </div>
-  );
-}
-
-
-function GuessRow({ guess, eventSlug, rankedBy }) {
-  return (
-    <div className="grid grid-cols-3 items-center border-b border-black/10 font-body text-sm bg-cubdle-red/75">
-
-      <div className="px-3 py-2 text-center font-bold">
-        {guess.in_final
-          ? `${guess.position}e`
-          : "❌"}
-      </div>
-
-      <div className="px-3 py-2 font-bold">
-        {guess.name}
-      </div>
-
-      <div className="px-3 py-2 text-center">
-        <ScoreCell score={guess.score} scoreType={guess.score_type} rankedBy={rankedBy} eventSlug={eventSlug} />
-      </div>
-
-    </div>
-  );
-}
-
-
-function PodiumTable({ slots, positions, guesses, eventSlug, hints, rankedBy }) {
-  return (
-    <div className="border-2 border-black rounded-xl overflow-hidden bg-white mb-6">
-      <div className="grid grid-cols-3 bg-black text-white font-body font-bold text-xs uppercase">
-        <div className="px-3 py-2 text-center">Place</div>
-        <div className="px-3 py-2">Cubeur</div>
-        <div className="px-3 py-2 text-center">{scoreHeader(rankedBy, eventSlug)}</div>
-      </div>
-
-      {positions.map((pos, i) => (
-        <PodiumRow
-          key={i}
-          medal={MEDALS[pos]}
-          cubeur={slots[i]}
-          eventSlug={eventSlug}
-          color={MEDAL_COLORS[pos]}
-          hint={hints[i]}
-          rankedBy={rankedBy}
-        />
-      ))}
-
-      {/* MAUVAISES REPONSES */}
-      {[...guesses]
-        .filter(guess => !guess.correct)
-        .sort((a, b) => {
-          if (a.position && !b.position) return -1;
-          if (!a.position && b.position) return 1;
-          if (a.position && b.position) return a.position - b.position;
-          return 0;
-        })
-        .map((guess, index) => (
-          <GuessRow key={index} guess={guess} eventSlug={eventSlug} rankedBy={rankedBy} />
-        ))}
-    </div>
-  );
-}
-
 
 function GuessPodium() {
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -538,26 +425,11 @@ function GuessPodium() {
         )}
 
         {/* INFOS CHALLENGE */}
-        <div className="flex items-center justify-center gap-4">
-
-          <img
-            src={`/events-icons/${challenge.podium_event?.slug}.svg`}
-            alt={challenge.podium_event?.name}
-            className="w-12 h-12 object-contain"
-          />
-
-          <div className="flex flex-col">
-
-            <span className="font-title font-extrabold text-lg text-black uppercase">
-              {challenge.podium_competition_name}
-            </span>
-
-            <span className="font-body text-sm text-black">
-              {challenge.podium_event?.name}
-            </span>
-
-          </div>
-        </div>
+        <PodiumInfos
+          eventSlug={challenge.podium_event?.slug}
+          eventName={challenge.podium_event?.name}
+          competitionName={challenge.podium_competition_name}
+        />
 
         {/* TABLE */}
         <div className="px-1 md:px-5">

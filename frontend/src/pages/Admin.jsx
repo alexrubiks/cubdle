@@ -168,7 +168,7 @@ function StatsTab({ onNotFound }) {
             <Tile
               label="Mode infini"
               value={t.endless_runs}
-              sub={t.endless_runs ? `${t.endless_players} joueur${t.endless_players > 1 ? 's' : ''} · record niv. ${t.endless_best_level}` : null}
+              sub={t.endless_runs ? `${t.endless_players} joueur${t.endless_players > 1 ? 's' : ''} · record Cubeur niv. ${t.endless_best_level}` : null}
             />
           </div>
         )}
@@ -297,7 +297,7 @@ function PlayerRow({ user, onChange }) {
           </span>
           {user.last_played && <span>Dernier jour joué : {short(String(user.last_played))}</span>}
           {user.streak_best > 0 && <span>🔥 Meilleure série : {user.streak_best}</span>}
-          {user.endless_best_level && <span>∞ Mode infini : niv. {user.endless_best_level}</span>}
+          {user.endless_best_level && <span>∞ Mode infini Cubeur : niv. {user.endless_best_level}</span>}
         </div>
         {error && <span className="font-body text-xs font-bold text-red-600">{error}</span>}
       </div>

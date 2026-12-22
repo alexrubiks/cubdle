@@ -173,7 +173,7 @@ export default function AccountModal({ onClose, user, onLogin, onLogout, onUpdat
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 mt-1">
-                    <UserBadge creator={user.is_creator} supporter={user.is_supporter} />
+                    <UserBadge creator={user.is_creator} supporter={user.is_supporter} endless={user.endless_badges} />
                     <span className="font-bold">{user.pseudo}</span>
                     <button
                       onClick={() => {

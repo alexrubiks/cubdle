@@ -117,7 +117,7 @@ def compute_stats(period, day):
         })
 
     runs = counted(EndlessRun.objects.filter(started_at__date__gte=start, started_at__date__lte=end))
-    best = runs.aggregate(best=Max("found_count"))["best"]
+    best = runs.filter(game=endless.DEFAULT_GAME).aggregate(best=Max("found_count"))["best"]  # Cubeur
 
     return {
         "period": period,
@@ -174,14 +174,13 @@ def admin_stats(request):
 #####  JOUEURS  ################################################################
 ################################################################################
 
-def _tokens(player):
-    """Jetons actuels du mode infini (recharge horaire comprise), sans rien enregistrer."""
-    if player is None:
-        return endless.MAX_TOKENS
-    return endless.refresh_tokens(player).tokens
+def _tokens(players):
+    """Jetons actuels du mode infini (recharge horaire comprise), sans rien enregistrer.
+    Un nombre par jeu : on renvoie celui du jeu le plus à court."""
+    return min((endless.refresh_tokens(p).tokens for p in players), default=endless.MAX_TOKENS)
 
 
-def serialize_user(user, played=None, best=None, player=None, streak=None):
+def serialize_user(user, played=None, best=None, players=(), streak=None):
     return {
         "id": user.id,
         "wca_id": user.wca_id,
@@ -195,7 +194,7 @@ def serialize_user(user, played=None, best=None, player=None, streak=None):
         "days_late": (played or {}).get("days", 0) - (played or {}).get("live", 0),
         "last_played": (played or {}).get("last"),
         "endless_best_level": best + 1 if best is not None else None,
-        "endless_tokens": _tokens(player),
+        "endless_tokens": _tokens(players),
         "endless_max_tokens": endless.MAX_TOKENS,
         # Série 🔥 (même calcul que le badge des joueurs)
         "streak_current": (streak or {}).get("current", 0),
@@ -222,13 +221,15 @@ def admin_users(request):
     for row in live:
         if row["user_id"] in played:
             played[row["user_id"]]["live"] = row["days"]
-    best = dict(counted(EndlessRun.objects.all()).values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
+    best = dict(counted(EndlessRun.objects.filter(game=endless.DEFAULT_GAME)).values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
 
-    players = {p.user_id: p for p in EndlessPlayer.objects.all()}
+    players = defaultdict(list)
+    for player in EndlessPlayer.objects.all():
+        players[player.user_id].append(player)
     users = list(users)
     streaks = streaks_for_users(users)
     rows = [
-        serialize_user(u, played.get(u.id), best.get(u.id), players.get(u.id), streaks.get(u.id))
+        serialize_user(u, played.get(u.id), best.get(u.id), players.get(u.id, ()), streaks.get(u.id))
         for u in users
     ]
     # les plus actifs d'abord, puis par pseudo
@@ -254,7 +255,7 @@ def admin_user_update(request, pk):
         user.pseudo = pseudo
         fields.append("pseudo")
 
-    player = EndlessPlayer.objects.filter(user=user).first()
+    players = list(EndlessPlayer.objects.filter(user=user))
     if "endless_tokens" in request.data:
         try:
             tokens = int(request.data["endless_tokens"])
@@ -262,11 +263,13 @@ def admin_user_update(request, pk):
             return Response({"error": "Nombre de jetons invalide."}, status=400)
         if not 0 <= tokens <= endless.MAX_TOKENS:
             return Response({"error": f"Entre 0 et {endless.MAX_TOKENS} jetons."}, status=400)
-        player = endless.get_player(user)
-        player.tokens = tokens
-        player.tokens_refreshed_at = timezone.now()  # la recharge repart de maintenant
-        player.save(update_fields=["tokens", "tokens_refreshed_at"])
+        # Tous les jeux d'un coup ; la recharge repart de maintenant
+        players = [endless.get_player(user, game=game) for game in endless.RULES]
+        for player in players:
+            player.tokens = tokens
+            player.tokens_refreshed_at = timezone.now()
+            player.save(update_fields=["tokens", "tokens_refreshed_at"])
 
     if fields:
         user.save(update_fields=fields)
-    return Response(serialize_user(user, player=player))
+    return Response(serialize_user(user, players=players))

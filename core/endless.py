@@ -1,18 +1,19 @@
 """
-Mode illimité (nom de code : endless) — logique de jeu.
+Mode illimité (nom de code : endless) — règles communes à tous les jeux.
 
-Règles :
-- une partie = une suite de cubeurs ; chaque cubeur trouvé fait passer au niveau suivant ;
-- 10 vies au départ, -1 par mauvaise proposition, +1 par cubeur trouvé (max 10) ;
-- la toute 1re proposition (le « starter ») est gratuite ; ratée, elle sert de ligne de départ au niveau 1 ;
-- le cubeur trouvé devient la ligne de départ (« base ») du niveau suivant : gratuite,
-  elle ne coûte pas de vie et ne compte pas pour les indices ;
-- indices de lettres : 1re lettre après 3 erreurs sur le cubeur en cours, puis +1 toutes les 3 ;
-- difficulté : on tire dans une fenêtre du classement de notoriété (core/cubeur_weight.py)
-  qui descend avec le niveau ;
-- jetons de partie : 3 max, +1 par heure, recalculés à la volée (pas de cron).
+Quatre jeux, deux familles :
+- « à grille » (core/endless_grid.py) : Cubeur et Compét. La 1re proposition (le « starter »)
+  est gratuite et sert de ligne de départ ; ensuite, la réponse trouvée devient le départ du
+  niveau suivant. Difficulté : fenêtre du classement de notoriété qui descend avec le niveau.
+- « question » (core/endless_nr.py et core/endless_podium.py) : pas de starter. Difficulté =
+  ancienneté : on tire parmi les N plus récents, et N grandit à chaque niveau.
+
+Vies et indices : RULES. Une réponse ne tombe jamais deux fois dans une partie ; quand il n'en
+reste plus aucune, la partie est terminée (STATUS_COMPLETED).
+Jetons de partie : 3 max par jeu, +1 par heure, recalculés à la volée (pas de cron).
 """
 import random
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -21,18 +22,48 @@ from django.utils import timezone
 
 from core.cubeur_weight import scores_for
 from core.dates import LAUNCH_DATE
-from core.models import Cubeur, EndlessPlayer
+from core.models import Cubeur, EndlessPlayer, EndlessRun
 
-MAX_LIVES = 10
+
+@dataclass(frozen=True)
+class Rules:
+    max_lives: int
+    life_every: int     # une vie regagnée tous les N niveaux réussis
+    hint_first_at: int  # 1re lettre après N erreurs sur le niveau…
+    hint_every: int     # … puis une de plus toutes les N erreurs
+
+
+RULES = {
+    "cubeur": Rules(max_lives=10, life_every=1, hint_first_at=3, hint_every=3),
+    "compet": Rules(max_lives=10, life_every=1, hint_first_at=3, hint_every=3),
+    "podium": Rules(max_lives=10, life_every=5, hint_first_at=3, hint_every=3),
+    "nr": Rules(max_lives=5, life_every=5, hint_first_at=2, hint_every=2),
+}
+DEFAULT_GAME = "cubeur"
+
 MAX_TOKENS = 3
 TOKEN_REFILL = timedelta(hours=1)
-HINT_FIRST_AT = 3
-HINT_EVERY = 3
 
-# Difficulté : au niveau L, on tire parmi les cubeurs classés [lo, hi[ par notoriété.
+# Difficulté des jeux à grille : au niveau L, on tire dans [lo, hi[ du classement de notoriété.
 WINDOW_START = 20        # niveau 1 : les 20 plus connus
 WINDOW_STEP = 4          # la fin de la fenêtre descend de 4 places par niveau…
 WINDOW_MAX = 40          # … et au-delà de 40 cubeurs, son début descend aussi
+
+# Difficulté des jeux « question » : la fenêtre part toujours du plus récent
+AGE_WINDOW_START = 20    # niveau 1 : les 20 plus récents
+AGE_WINDOW_STEP = 20     # 20 plus anciens de plus à chaque niveau
+
+# Badges : niveaux réussis dans une même partie pour chaque palier de BADGE_TIERS.
+# Podium et NR : pas de seuil pour l'arc-en-ciel, il faut tout trouver.
+# Attribués dès maintenant, mais pas encore affichés (SHOW_BADGES, frontend/src/utils/endless.js).
+BADGE_STEPS = {
+    "cubeur": (30, 50, 100, 200),
+    "compet": (30, 50, 100, 200),
+    "podium": (30, 50, 100),
+    "nr": (50, 100, 200),
+}
+# Du moins bon au meilleur. « rainbow » est un badge caché, aussi donné à qui trouve tout.
+BADGE_TIERS = ("bronze", "silver", "gold", "rainbow")
 
 POPULARITY_CACHE_KEY = "endless:popularity"
 POPULARITY_CACHE_SECONDS = 10 * 60
@@ -72,27 +103,89 @@ def level_window(level, total):
     return max(0, hi - WINDOW_MAX), hi
 
 
-def pick_target(level, exclude_ids=()):
-    """Tire le cubeur à deviner pour ce niveau (jamais un cubeur déjà tiré dans la partie)."""
-    order = popularity_order()
+def pick_by_popularity(order, level, exclude_ids=()):
+    """Tire un id dans la fenêtre du niveau, jamais un id exclu. None s'il ne reste rien."""
     exclude = set(exclude_ids)
     lo, hi = level_window(level, len(order))
 
     for pool in (order[lo:hi], order[lo:], order):  # repli si la fenêtre est épuisée
-        candidates = [cid for cid in pool if cid not in exclude]
+        candidates = [key for key in pool if key not in exclude]
         if candidates:
-            return Cubeur.objects.get(id=random.choice(candidates))
+            return random.choice(candidates)
     return None
+
+
+def pick_by_age(items, level, done):
+    """
+    items : [(clé, élément)] du plus récent au plus ancien ; done : clés déjà tirées.
+    Renvoie un élément de la fenêtre du niveau, ou None s'il ne reste rien.
+    """
+    size = AGE_WINDOW_START + AGE_WINDOW_STEP * (level - 1)
+    pool = [item for key, item in items[:size] if key not in done]
+    if pool:
+        return random.choice(pool)
+    return next((item for key, item in items[size:] if key not in done), None)
+
+
+################################################################################
+#####  PARTIE (tous les jeux)  #################################################
+################################################################################
+
+def level_found(run):
+    """Niveau réussi : niveau suivant, et vie regagnée selon les règles du jeu."""
+    rules = RULES[run.game]
+    run.found_count += 1
+    run.level_reached_at = timezone.now()
+    if run.found_count % rules.life_every == 0:
+        run.lives = min(rules.max_lives, run.lives + 1)
+    run.guesses = []
+
+
+def complete(run):
+    """Plus rien à deviner : partie terminée, invaincue."""
+    run.status = EndlessRun.STATUS_COMPLETED
+    run.ended_at = timezone.now()
+
+
+def award_badge(run):
+    """
+    Donne le palier atteint par la partie s'il est meilleur que celui du joueur.
+    Renvoie le nouveau palier, ou None si rien de nouveau.
+    """
+    if run.status == EndlessRun.STATUS_COMPLETED:
+        tier = "rainbow"
+    else:
+        reached = sum(run.found_count >= step for step in BADGE_STEPS.get(run.game, ()))
+        if not reached:
+            return None
+        tier = BADGE_TIERS[reached - 1]
+
+    current = run.user.endless_badges.get(run.game)
+    if current and BADGE_TIERS.index(current) >= BADGE_TIERS.index(tier):
+        return None
+    run.user.endless_badges = {**run.user.endless_badges, run.game: tier}
+    run.user.save(update_fields=["endless_badges"])
+    return tier
+
+
+def wrong_guess(run, key):
+    """Mauvaise proposition : une vie en moins, partie perdue à zéro."""
+    run.lives -= 1
+    run.errors_total += 1
+    run.guesses = run.guesses + [key]
+    if run.lives <= 0:
+        run.status = EndlessRun.STATUS_LOST
+        run.ended_at = timezone.now()
 
 
 ################################################################################
 #####  JETONS  #################################################################
 ################################################################################
 
-def get_player(user, now=None):
+def get_player(user, now=None, game=DEFAULT_GAME):
     now = now or timezone.now()
     player, _ = EndlessPlayer.objects.get_or_create(
-        user=user, defaults={"tokens": MAX_TOKENS, "tokens_refreshed_at": now},
+        user=user, game=game, defaults={"tokens": MAX_TOKENS, "tokens_refreshed_at": now},
     )
     return player
 
