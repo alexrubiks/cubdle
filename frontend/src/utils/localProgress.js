@@ -128,11 +128,14 @@ export function initStorage() {
       OBSOLETE_FIELDS.forEach((f) => delete data[f]);
       localStorage.setItem(key, JSON.stringify(data));
     }
-    savePending(pending);
-
     const todayKey = getStorageKey(getParisToday());
     const keys = getStoredDayKeys().filter((k) => k !== todayKey);
     keys.slice(0, Math.max(0, keys.length - (MAX_STORED_DAYS - 1))).forEach((k) => localStorage.removeItem(k));
+
+    // Scores en attente : seulement pour les jours encore gardés (sinon un invité
+    // qui ne se connecte jamais les accumulerait sans fin)
+    const keptDates = new Set(getStoredDayKeys().map(dateOfKey));
+    savePending(Object.fromEntries(Object.entries(pending).filter(([date]) => keptDates.has(date))));
   } catch (e) {
     // localStorage indisponible (navigation privée stricte…) : rien à faire
     console.error("initStorage :", e);
