@@ -92,17 +92,21 @@ export default function App() {
     fetch(API_URLS.authMe, {
       headers: { Authorization: `Bearer ${token}` },
     })
-      .then((res) => {
-        if (!res.ok) throw new Error("Token invalide");
-        return res.json();
-      })
-      .then(async (data) => {
-        setUser(data);
+      .then(async (res) => {
+        // 401 : token expiré, invalide ou compte supprimé → déconnexion
+        if (res.status === 401) {
+          localStorage.removeItem("access_token");
+          setUser(null);
+          return;
+        }
+        if (!res.ok) throw new Error(`/auth/me : ${res.status}`);
+        setUser(await res.json());
         await syncProgress(getParisToday());
       })
-      .catch(() => {
-        localStorage.removeItem("access_token");
-        setUser(null);
+      .catch((err) => {
+        // Réseau coupé ou serveur indisponible (redéploiement…) : le joueur reste
+        // connecté, avec les infos lues dans le token
+        console.warn("Compte non chargé, on garde la connexion", err);
       });
   }, []);
 
