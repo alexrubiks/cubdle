@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useGameLink, useArchiveDate } from '../../utils/archiveContext';
-import { formatDateFr } from '../../utils/dates';
+import { formatDateFr, getParisToday, isLaunched } from '../../utils/dates';
+import { GAMES, archiveGames } from '../../utils/games';
+import { loadProgress } from '../../utils/localProgress';
 import { Trophy } from 'lucide-react';
 
 function Countdown() {
@@ -80,6 +82,12 @@ export default function VictoryCard({ name, label, guesses, skipped = 0, nextTo,
   const archiveDate = useArchiveDate();
   const archiveNext = useGameLink(nextTo, 'next');
   if (archiveNext) nextTo = archiveNext.to;
+
+  // Tous les jeux du jour terminés (celui-ci compris) : retour au menu / aux anciens défis
+  const day = archiveDate ?? getParisToday();
+  const dayGames = archiveDate ? archiveGames(day) : GAMES.filter((g) => !g.launchOnly || isLaunched(day));
+  const progress = loadProgress(day);
+  const allDone = dayGames.every((g) => progress[`${g.slug}_done`]);
 
   const ref = useRef(null);
 
@@ -184,7 +192,14 @@ export default function VictoryCard({ name, label, guesses, skipped = 0, nextTo,
 
         </div>
 
-        {nextTo && (
+        {allDone ? (
+          <Link
+            to={archiveDate ? '/archives' : '/'}
+            className="w-full py-3 bg-cubdle-background border-4 border-black rounded-xl font-title font-extrabold text-white text-center hover:opacity-90 transition-opacity"
+          >
+            {archiveDate ? 'Retour aux anciens défis' : 'Retour au menu'}
+          </Link>
+        ) : nextTo && (
           <Link
             to={nextTo}
             className="w-full py-3 bg-cubdle-background border-4 border-black rounded-xl font-title font-extrabold text-white text-center hover:opacity-90 transition-opacity"
