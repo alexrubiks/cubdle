@@ -108,3 +108,21 @@ class AdminApiTests(TestCase):
         # un joueur qui n'a jamais joué au mode infini a ses 3 jetons
         self.assertEqual(client.get(f"/api/admin/users/?q=MART").data[0]["endless_tokens"], 3)
         self.assertEqual(client.patch(f"/api/admin/users/{self.bob.id}/", {"endless_tokens": 9}, format="json").status_code, 400)
+
+    def test_users_list_streaks(self):
+        # Même calcul que le badge 🔥 des joueurs, y compris le report d'avant décembre
+        from core.leaderboards import streak_for_user
+        all_games = ["cubeur", "compet", "ranking", "podium", "nr", "location"]
+        games = {s: Game.objects.get_or_create(slug=s, defaults={"name": s})[0] for s in all_games}
+        carol = User.objects.create(wca_id="2015CARO01", pseudo="Carol", streak_carry=4, streak_best_before=9)
+        for day in (1, 2, 3):
+            for s in all_games:
+                Score.objects.create(user=carol, game=games[s], score=1, date=date(2026, 12, day))
+        with at_paris(2026, 12, 3):
+            rows = self.client_for(self.admin).get("/api/admin/users/").data
+            expected = streak_for_user(carol)
+        row = next(r for r in rows if r["pseudo"] == "Carol")
+        self.assertEqual((row["streak_current"], row["streak_best"], row["streak_today_done"]), (7, 9, True))
+        self.assertEqual((expected["current"], expected["best"], expected["today_done"]), (7, 9, True))
+        alice = next(r for r in rows if r["pseudo"] == "Alice")
+        self.assertEqual((alice["streak_current"], alice["streak_best"]), (0, 0))

@@ -18,7 +18,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from core.dates import ARCHIVE_START, LAUNCH_DATE, parse_date, today as paris_today
-from core.leaderboards import GAME_SORT_ORDER, period_bounds
+from core.leaderboards import GAME_SORT_ORDER, period_bounds, streaks_for_users
 from core.models import DailyProgress, EndlessPlayer, EndlessRun, Score, User
 from core import endless
 from core.endless import counted  # parties du mode infini commencées après le lancement
@@ -181,7 +181,7 @@ def _tokens(player):
     return endless.refresh_tokens(player).tokens
 
 
-def serialize_user(user, played=None, best=None, player=None):
+def serialize_user(user, played=None, best=None, player=None, streak=None):
     return {
         "id": user.id,
         "wca_id": user.wca_id,
@@ -197,6 +197,10 @@ def serialize_user(user, played=None, best=None, player=None):
         "endless_best_level": best + 1 if best is not None else None,
         "endless_tokens": _tokens(player),
         "endless_max_tokens": endless.MAX_TOKENS,
+        # Série 🔥 (même calcul que le badge des joueurs)
+        "streak_current": (streak or {}).get("current", 0),
+        "streak_best": (streak or {}).get("best", 0),
+        "streak_today_done": (streak or {}).get("today_done", False),
     }
 
 
@@ -221,7 +225,12 @@ def admin_users(request):
     best = dict(counted(EndlessRun.objects.all()).values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
 
     players = {p.user_id: p for p in EndlessPlayer.objects.all()}
-    rows = [serialize_user(u, played.get(u.id), best.get(u.id), players.get(u.id)) for u in users]
+    users = list(users)
+    streaks = streaks_for_users(users)
+    rows = [
+        serialize_user(u, played.get(u.id), best.get(u.id), players.get(u.id), streaks.get(u.id))
+        for u in users
+    ]
     # les plus actifs d'abord, puis par pseudo
     rows.sort(key=lambda r: (-(r["days_played"]), r["pseudo"].lower()))
     return Response(rows)

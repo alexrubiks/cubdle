@@ -288,13 +288,21 @@ function PlayerRow({ user, onChange }) {
             </button>
           </span>
         )}
-        <span className="font-body text-[0.6875rem] text-black/50">
-          <a href={`https://www.worldcubeassociation.org/persons/${user.wca_id}`} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">{user.wca_id}</a>
-          {' · '}{user.days_played} jour{user.days_played > 1 ? 's' : ''} joué{user.days_played > 1 ? 's' : ''}
-          {user.days_played > 0 && ` (${user.days_live ?? 0} en direct · ${user.days_late ?? 0} rattrapé${(user.days_late ?? 0) > 1 ? 's' : ''})`}
-          {user.last_played && ` · dernier : ${short(String(user.last_played))}`}
-          {user.endless_best_level && ` · ∞ niv. ${user.endless_best_level}`}
-        </span>
+        {/* Une info par ligne */}
+        <div className="flex flex-col font-body text-[0.6875rem] leading-snug text-black/50">
+          <a href={`https://www.worldcubeassociation.org/persons/${user.wca_id}`} target="_blank" rel="noreferrer" className="w-fit underline-offset-2 hover:underline">{user.wca_id}</a>
+          <span>
+            {user.days_played} jour{user.days_played > 1 ? 's' : ''} joué{user.days_played > 1 ? 's' : ''}
+            {user.days_played > 0 && ` (${user.days_live ?? 0} en direct · ${user.days_late ?? 0} rattrapé${(user.days_late ?? 0) > 1 ? 's' : ''})`}
+          </span>
+          {user.last_played && <span>Dernier jour joué : {short(String(user.last_played))}</span>}
+          <span>
+            🔥 Série actuelle : {user.streak_current ?? 0}
+            {user.streak_today_done && " (aujourd'hui ✓)"}
+            {' · '}meilleure : {user.streak_best ?? 0}
+          </span>
+          {user.endless_best_level && <span>∞ Mode infini : niv. {user.endless_best_level}</span>}
+        </div>
         {error && <span className="font-body text-xs font-bold text-red-600">{error}</span>}
       </div>
 

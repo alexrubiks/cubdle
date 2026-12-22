@@ -232,18 +232,11 @@ def history_complete_days(user_ids=None):
     if user_ids is not None:
         scores = scores.filter(user_id__in=user_ids)
 
-    played = defaultdict(lambda: defaultdict(set))
-    for user_id, d, slug in scores.values_list("user_id", "date", "game__slug"):
-        played[user_id][d].add(slug)
-
-    bug_day_ok = _podium_bug_day_validated(list(played)) if HISTORY_START <= PODIUM_BUG_DAY <= HISTORY_END else set()
-    for user_id in bug_day_ok:
-        played[user_id][PODIUM_BUG_DAY].add("podium")
-
-    return {
-        user_id: {d for d, slugs in days.items() if required_games(d) <= slugs}
-        for user_id, days in played.items()
-    }
+    rows = list(scores.values_list("user_id", "date", "game__slug"))
+    if HISTORY_START <= PODIUM_BUG_DAY <= HISTORY_END:
+        players = {user_id for user_id, _, _ in rows}
+        rows += [(user_id, PODIUM_BUG_DAY, "podium") for user_id in _podium_bug_day_validated(players)]
+    return _complete_days(rows)
 
 
 def history_streaks(complete_days):
@@ -254,32 +247,8 @@ def history_streaks(complete_days):
     return carry, best
 
 
-def streak_for_user(user, today=None):
-    """
-    Série = nombre de jours d'affilée où toutes les parties du jour ont été
-    terminées LE JOUR MÊME (scores non "en décalé"). Tant qu'aujourd'hui n'est
-    pas complet, la série de la veille reste en vie (today_done=False).
-
-    Depuis la maj de décembre (LAUNCH_DATE), la série est calculée à chaque fois.
-    Avant, elle a été calculée une fois pour toutes (compute_streak_history) :
-    user.streak_carry = série en cours au 30/11 au soir, ajoutée si la série
-    remonte sans trou jusqu'au 1er décembre ; user.streak_best_before = meilleure
-    série d'avant décembre.
-    """
-    today = today or paris_today()
-    carry = getattr(user, "streak_carry", 0) or 0
-    best_before = getattr(user, "streak_best_before", 0) or 0
-
-    played = defaultdict(set)
-    for d, slug in (
-        Score.objects
-        .filter(user=user, is_late=False, date__gte=LAUNCH_DATE, date__lte=today)
-        .values_list("date", "game__slug")
-    ):
-        played[d].add(slug)
-
-    complete = {d for d, slugs in played.items() if required_games(d) <= slugs}
-
+def _streak_from_complete(complete, today, carry=0, best_before=0):
+    """Calcul pur de la série à partir des jours complets depuis LAUNCH_DATE (voir streak_for_user)."""
     today_done = today in complete
     current = 0
     day = today if today_done else today - timedelta(days=1)
@@ -295,3 +264,47 @@ def streak_for_user(user, today=None):
     best = max(best, current)
 
     return {"current": current, "best": best, "today_done": today_done}
+
+
+def _complete_days(rows):
+    """[(user_id, date, slug), ...] -> {user_id: {jours complets}}"""
+    played = defaultdict(lambda: defaultdict(set))
+    for user_id, d, slug in rows:
+        played[user_id][d].add(slug)
+    return {
+        user_id: {d for d, slugs in days.items() if required_games(d) <= slugs}
+        for user_id, days in played.items()
+    }
+
+
+def streak_for_user(user, today=None):
+    """
+    Série = nombre de jours d'affilée où toutes les parties du jour ont été
+    terminées LE JOUR MÊME (scores non "en décalé"). Tant qu'aujourd'hui n'est
+    pas complet, la série de la veille reste en vie (today_done=False).
+
+    Depuis la maj de décembre (LAUNCH_DATE), la série est calculée à chaque fois.
+    Avant, elle a été calculée une fois pour toutes (compute_streak_history) :
+    user.streak_carry = série en cours au 30/11 au soir, ajoutée si la série
+    remonte sans trou jusqu'au 1er décembre ; user.streak_best_before = meilleure
+    série d'avant décembre.
+    """
+    return streaks_for_users([user], today)[user.pk]
+
+
+def streaks_for_users(users, today=None):
+    """Séries de plusieurs joueurs en une seule requête : {user_id: {current, best, today_done}}."""
+    today = today or paris_today()
+    users = list(users)
+    complete = _complete_days(
+        Score.objects
+        .filter(user__in=users, is_late=False, date__gte=LAUNCH_DATE, date__lte=today)
+        .values_list("user_id", "date", "game__slug")
+    )
+    return {
+        u.pk: _streak_from_complete(
+            complete.get(u.pk, set()), today,
+            getattr(u, "streak_carry", 0) or 0, getattr(u, "streak_best_before", 0) or 0,
+        )
+        for u in users
+    }
