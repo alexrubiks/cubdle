@@ -296,15 +296,24 @@ function PlayerRow({ user, onChange }) {
             {user.days_played > 0 && ` (${user.days_live ?? 0} en direct · ${user.days_late ?? 0} rattrapé${(user.days_late ?? 0) > 1 ? 's' : ''})`}
           </span>
           {user.last_played && <span>Dernier jour joué : {short(String(user.last_played))}</span>}
-          <span>
-            🔥 Série actuelle : {user.streak_current ?? 0}
-            {user.streak_today_done && " (aujourd'hui ✓)"}
-            {' · '}meilleure : {user.streak_best ?? 0}
-          </span>
+          {user.streak_best > 0 && <span>🔥 Meilleure série : {user.streak_best}</span>}
           {user.endless_best_level && <span>∞ Mode infini : niv. {user.endless_best_level}</span>}
         </div>
         {error && <span className="font-body text-xs font-bold text-red-600">{error}</span>}
       </div>
+
+      {/* Série en cours, comme dans le menu : grisée tant que les jeux du jour ne sont pas tous finis */}
+      {user.streak_current > 0 && (
+        <span
+          title={user.streak_today_done
+            ? `Série de ${user.streak_current} jour${user.streak_current > 1 ? 's' : ''}, jeux du jour terminés`
+            : `Série de ${user.streak_current} jour${user.streak_current > 1 ? 's' : ''}, jeux du jour pas encore tous terminés`}
+          className="flex shrink-0 items-center gap-1 font-title text-lg font-extrabold leading-none"
+        >
+          <span className={user.streak_today_done ? '' : 'grayscale opacity-60'}>🔥</span>
+          <span className={user.streak_today_done ? 'text-black' : 'text-black/40'}>{user.streak_current}</span>
+        </span>
+      )}
 
       {/* Jetons du mode infini : un clic les remet au maximum */}
       <button
