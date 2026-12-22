@@ -12,6 +12,10 @@ class User(models.Model):
     base_competition = models.ForeignKey("Competition", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     # Date de création du compte (vide pour les comptes créés avant l'ajout du champ)
     created_at = models.DateTimeField(null=True, blank=True)
+    # Série 🔥 d'avant la maj de décembre, calculée une fois (compute_streak_history) :
+    # série en cours au 30/11 au soir, et meilleure série d'avant le 1er décembre
+    streak_carry = models.PositiveIntegerField(default=0)
+    streak_best_before = models.PositiveIntegerField(default=0)
 
     # Compatibilité avec request.user.is_authenticated (DRF / progress.py)
     is_authenticated = True

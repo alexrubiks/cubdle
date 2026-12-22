@@ -17,7 +17,7 @@ semaine / mois = somme des journées).
 """
 import calendar
 import math
-from datetime import timedelta
+from datetime import date, timedelta
 from collections import defaultdict
 
 from .dates import ARCHIVE_START, LAUNCH_DATE, today as paris_today
@@ -174,15 +174,102 @@ def required_games(day):
     return {slug for slug in GAME_SORT_ORDER if slug != "nr" or day >= LAUNCH_DATE}
 
 
+# Période d'avant la maj de décembre, calculée une fois pour toutes
+# (commande compute_streak_history) et enregistrée sur le joueur.
+HISTORY_START = ARCHIVE_START
+HISTORY_END = LAUNCH_DATE - timedelta(days=1)
+
+# Podium du 14/11 : la 3e place était introuvable (bug d'affichage corrigé deux
+# semaines plus tard). Pour la série, il est validé si le joueur a trouvé le 1er
+# et le 2e. Ses essais de rattrapage sont mélangés à ceux du jour : tant pis,
+# on « offre » le podium dans le doute.
+PODIUM_BUG_DAY = date(2026, 11, 14)
+
+
+def _runs(days):
+    """Séries de jours consécutifs : [(premier jour, dernier jour, longueur), ...]."""
+    runs = []
+    for d in sorted(days):
+        if runs and d - runs[-1][1] == timedelta(days=1):
+            start, _, length = runs[-1]
+            runs[-1] = (start, d, length + 1)
+        else:
+            runs.append((d, d, 1))
+    return runs
+
+
+def _podium_bug_day_validated(user_ids):
+    """Joueurs ayant trouvé le 1er et le 2e du Podium du 14/11 (parmi user_ids)."""
+    from .models import DailyChallenge, DailyProgress
+    from .progress import get_podium_entries
+
+    challenge = DailyChallenge.objects.filter(date=PODIUM_BUG_DAY).first()
+    if challenge is None or challenge.podium_competition_id is None:
+        return set()
+    entries = get_podium_entries(challenge)
+    first = {e.cubeur_id for e in entries if e.position == 1}
+    second = {e.cubeur_id for e in entries if e.position == 2}
+    if not first or not second:
+        return set()
+
+    validated = set()
+    for user_id, guesses in DailyProgress.objects.filter(
+        date=PODIUM_BUG_DAY, user_id__in=user_ids
+    ).values_list("user_id", "podium_guesses"):
+        found = {g.get("id") for g in (guesses or []) if isinstance(g, dict)}
+        if found & first and found & second:
+            validated.add(user_id)
+    return validated
+
+
+def history_complete_days(user_ids=None):
+    """
+    Jours complets d'avant décembre par joueur : {user_id: {dates}}.
+    Complet = les 5 jeux joués le jour même (Score non « en décalé »),
+    avec l'exception du Podium du 14/11 (voir PODIUM_BUG_DAY).
+    """
+    scores = Score.objects.filter(is_late=False, date__gte=HISTORY_START, date__lte=HISTORY_END)
+    if user_ids is not None:
+        scores = scores.filter(user_id__in=user_ids)
+
+    played = defaultdict(lambda: defaultdict(set))
+    for user_id, d, slug in scores.values_list("user_id", "date", "game__slug"):
+        played[user_id][d].add(slug)
+
+    bug_day_ok = _podium_bug_day_validated(list(played)) if HISTORY_START <= PODIUM_BUG_DAY <= HISTORY_END else set()
+    for user_id in bug_day_ok:
+        played[user_id][PODIUM_BUG_DAY].add("podium")
+
+    return {
+        user_id: {d for d, slugs in days.items() if required_games(d) <= slugs}
+        for user_id, days in played.items()
+    }
+
+
+def history_streaks(complete_days):
+    """(report, meilleure) : série en cours au 30/11 au soir et meilleure série d'avant décembre."""
+    runs = _runs(complete_days)
+    carry = runs[-1][2] if runs and runs[-1][1] == HISTORY_END else 0
+    best = max((length for _, _, length in runs), default=0)
+    return carry, best
+
+
 def streak_for_user(user, today=None):
     """
     Série = nombre de jours d'affilée où toutes les parties du jour ont été
     terminées LE JOUR MÊME (scores non "en décalé"). Tant qu'aujourd'hui n'est
     pas complet, la série de la veille reste en vie (today_done=False).
-    La série démarre au lancement de la maj (LAUNCH_DATE) pour tout le monde :
-    l'historique antérieur n'est pas compté (trous dus aux anciens bugs de dates).
+
+    Depuis la maj de décembre (LAUNCH_DATE), la série est calculée à chaque fois.
+    Avant, elle a été calculée une fois pour toutes (compute_streak_history) :
+    user.streak_carry = série en cours au 30/11 au soir, ajoutée si la série
+    remonte sans trou jusqu'au 1er décembre ; user.streak_best_before = meilleure
+    série d'avant décembre.
     """
     today = today or paris_today()
+    carry = getattr(user, "streak_carry", 0) or 0
+    best_before = getattr(user, "streak_best_before", 0) or 0
+
     played = defaultdict(set)
     for d, slug in (
         Score.objects
@@ -199,13 +286,12 @@ def streak_for_user(user, today=None):
     while day in complete:
         current += 1
         day -= timedelta(days=1)
+    if day == HISTORY_END:  # la série remonte jusqu'au 1er décembre (ou on est le 1er décembre)
+        current += carry
 
-    best = 0
-    run = 0
-    previous = None
-    for d in sorted(complete):
-        run = run + 1 if previous is not None and d - previous == timedelta(days=1) else 1
-        best = max(best, run)
-        previous = d
+    best = best_before
+    for start, _, length in _runs(complete):
+        best = max(best, length + (carry if start == LAUNCH_DATE else 0))
+    best = max(best, current)
 
     return {"current": current, "best": best, "today_done": today_done}

@@ -9,7 +9,8 @@ export function requiredGames(date) {
 /**
  * Série 🔥 calculée depuis la progression locale (joueurs non connectés).
  * Même règle que le serveur (core/leaderboards.py, streak_for_user) :
- * la série démarre au lancement de la maj (LAUNCH_DATE) pour tout le monde.
+ * la série démarre au lancement de la maj (LAUNCH_DATE). (Côté serveur, les joueurs
+ * connectés ont en plus leur série d’avant décembre : compute_streak_history.)
  */
 export function computeLocalStreak(doneByDate, today = getParisToday()) {
   const complete = (d) => d >= LAUNCH_DATE && requiredGames(d).every((g) => doneByDate[d]?.includes(g));
