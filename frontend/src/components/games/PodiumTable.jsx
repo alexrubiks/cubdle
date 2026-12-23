@@ -17,6 +17,15 @@ export function PodiumInfos({ eventSlug, eventName, competitionName }) {
   );
 }
 
+/** Les personnes du podium, une par ligne (carte de fin de partie du mode infini). */
+export function PodiumNames({ podium }) {
+  return (
+    <ol className="flex flex-col gap-1 font-body text-base font-bold text-black">
+      {podium.map((p) => <li key={`${p.position}-${p.name}`}>{MEDALS[p.position]} {p.name}</li>)}
+    </ol>
+  );
+}
+
 /** Podium déjà trouvé (historique du mode infini), sans cadre : épreuve et championnat, puis le podium. */
 export function PodiumLine({ level }) {
   const { question, rows, attempts } = level;

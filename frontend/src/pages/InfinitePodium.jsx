@@ -1,6 +1,6 @@
 import { API_URLS } from '../utils';
 import EndlessQuizGame from '../components/endless/EndlessQuizGame';
-import { PodiumInfos, PodiumLine, PodiumTable } from '../components/games/PodiumTable';
+import { PodiumInfos, PodiumLine, PodiumNames, PodiumTable } from '../components/games/PodiumTable';
 
 function Board({ run, finished }) {
   const { question, rows } = finished
@@ -31,6 +31,7 @@ const CONFIG = {
   labels: {
     answer: 'Partie terminée ! Le podium à trouver était :',
     found: 'Podiums trouvés',
+    details: (a) => <PodiumNames podium={a.podium} />,
     attempts: (n) => `${n} erreur${n > 1 ? 's' : ''}`,
     link: (a) => `https://www.worldcubeassociation.org/competitions/${a.wca_id}/results/all?event=${a.event_id}`,
   },

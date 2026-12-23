@@ -254,7 +254,7 @@ export function Lobby({ game, state, onStart, onResume, starting, error, onRefil
 
 /**
  * Fin de partie, dans le style de la VictoryCard des jeux du jour.
- * `labels` : { answer, found, link(answer), attempts(n)? } ; `children` : la partie rejouée (« Afficher la partie »).
+ * `labels` : { answer, found, link(answer), details(answer)?, attempts(n)? } ; `children` : la partie rejouée (« Afficher la partie »).
  * Partie terminée de bout en bout (status completed) : plus de réponse à montrer, un badge gagné.
  */
 export function GameOver({ run, labels, children, previousBest, state, starting, onRestart, onLobby, onLeaderboard, onRefill }) {
@@ -299,6 +299,7 @@ export function GameOver({ run, labels, children, previousBest, state, starting,
               ) : '—'}
             </span>
             )}
+            {!completed && answer && labels.details?.(answer)}
             <div className="flex flex-col items-center gap-1">
               <span className="font-body text-xs text-black/40 uppercase tracking-wide">{completed ? 'Niveaux réussis' : 'Niveau atteint'}</span>
               <span className="font-title font-extrabold text-4xl text-cubdle-background">{run.level}</span>
