@@ -2,15 +2,15 @@ import time
 
 from django.core.management.base import BaseCommand
 import requests
-from bs4 import BeautifulSoup
 from core.models import Competition, Cubeur
 
 WCA_API = "https://www.worldcubeassociation.org/api/v0"
+RESULTS_API = "https://raw.githubusercontent.com/robiningelbrecht/wca-rest-api/refs/heads/v1/results"
 RETRY_DELAY = 5  # secondes avant le 2e essai (429 / erreur réseau)
 
 
 class Command(BaseCommand):
-    help = "Scrape les données manquantes (participant_count et gender)"
+    help = "Remplit les données manquantes (participant_count et gender)"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -20,48 +20,46 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        self._scrape_participant_counts()
+        self._fill_participant_counts()
         self._scrape_genders(recheck_other=options["recheck_other"])
         self.stdout.write(self.style.SUCCESS("Scraping terminé !"))
 
-    def _scrape_participant_counts(self):
-        competitions = Competition.objects.filter(participant_count=-1)
+    def _fill_participant_counts(self):
+        """
+        Nombre de compétiteurs = personnes différentes dans les résultats de la compétition.
+        Même source que les imports : le site WCA répond 403 au serveur, on ne le lit plus.
+        """
+        competitions = Competition.objects.filter(participant_count__lte=0)
         total = competitions.count()
         self.stdout.write(f"{total} compétitions sans participant_count")
 
         for i, competition in enumerate(competitions, start=1):
-            try:
-                response = requests.get(
-                    f"https://www.worldcubeassociation.org/competitions/{competition.wca_id}",
-                    headers={"Accept-Language": "fr"},
-                    timeout=15,
-                )
-            except requests.RequestException as e:
-                self.stdout.write(f"  ✗ {competition.name} (erreur réseau : {type(e).__name__})")
-                continue
+            count = self._count_participants(competition)
+            if count is None:
+                continue  # résultats pas encore publiés ou erreur : réessai à la prochaine exécution
+            competition.participant_count = count
+            competition.save(update_fields=["participant_count"])
+            self.stdout.write(f"  ✓ {competition.name} : {count} ({i}/{total})")
+
+    def _count_participants(self, competition):
+        """Renvoie le nombre de compétiteurs, ou None si l'info n'a pas pu être récupérée."""
+        try:
+            response = requests.get(f"{RESULTS_API}/{competition.wca_id}.json", timeout=30)
             if response.status_code != 200:
                 self.stdout.write(f"  ✗ {competition.name} (HTTP {response.status_code})")
-                continue
+                return None
+            count = len({result["personId"] for result in response.json()["items"]})
+        except requests.RequestException as e:
+            self.stdout.write(f"  ✗ {competition.name} (erreur réseau : {type(e).__name__})")
+            return None
+        except (ValueError, KeyError, TypeError):
+            self.stdout.write(f"  ? {competition.name} : résultats illisibles")
+            return None
 
-            soup = BeautifulSoup(response.text, "html.parser")
-            dt = soup.find("dt", string="Compétiteurs")
-            if dt is None:
-                # Fallback anglais
-                dt = soup.find("dt", string="Competitors")
-            
-            dd = dt.find_next_sibling("dd") if dt else None
-            count = None
-            if dd:
-                try:
-                    count = int(dd.text.strip())
-                except ValueError:
-                    count = None
-            if count is not None:
-                competition.participant_count = count
-                competition.save(update_fields=["participant_count"])
-                self.stdout.write(f"  ✓ {competition.name} : {count} ({i}/{total})")
-            else:
-                self.stdout.write(f"  ? {competition.name} : champ introuvable")
+        if count == 0:
+            self.stdout.write(f"  ? {competition.name} : aucun résultat")
+            return None
+        return count
 
     def _scrape_genders(self, recheck_other=False):
         # API officielle WCA : person.gender vaut déjà "m" / "f" / "o".

@@ -124,12 +124,13 @@ export const competColumns = [
     header: <HeaderCell icon="#" label="Competiteurs" />,
     renderCell: (guess) => {
       const { value, target, status} = guess.comparison.participant_count;
+      const known = value > 0;  // pas encore connu : null (ou -1 dans une ancienne partie)
       return (
         <RubikCell
           color={STATUS_COLOR[status] ?? 'tile-wrong'}
-          direction={getDirection(value, target)}
+          direction={known ? getDirection(value, target) : null}
         >
-          {value}
+          {known ? value : '?'}
         </RubikCell>
       );
     },

@@ -606,14 +606,19 @@ def guess_compet(request):
         ),
     })
 
+def _known_count(count):
+    """Nombre de compétiteurs, ou None s'il n'est pas encore connu (-1 en base)."""
+    return count if count > 0 else None
+
+
 def competition_comparison(guessed, target):
     """Cases de « Devine la compétition » (jeu du jour et mode infini)."""
     return {
         "month": _compare_set_string(guessed.month, target.month),
         "year": _compare_set_string(guessed.year, target.year),
         "participant_count": _compare_numeric(
-            guessed.participant_count,
-            target.participant_count
+            _known_count(guessed.participant_count),
+            _known_count(target.participant_count),
         ),
         "events": _compare_events(
             [e.slug for e in guessed.events.all()],
