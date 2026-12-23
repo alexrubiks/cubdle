@@ -75,6 +75,12 @@ class AdminApiTests(TestCase):
         self.assertEqual(days["2026-12-02"]["games"]["cubeur"], 2)
         self.assertEqual(days["2026-11-20"]["players"], 1)
 
+    def test_players_who_saw_the_announcement(self):
+        User.objects.filter(id=self.bob.id).update(seen_announcements=["infinite_new_games"])
+        for period in ("day", "month"):
+            data = self.client_for(self.admin).get(f"/api/admin/stats/?period={period}&date=2026-12-02").data
+            self.assertEqual(data["announcement_seen"], 1)
+
     def test_nothing_before_launch(self):
         with at_paris(2026, 12, 3):
             data = self.client_for(self.admin).get("/api/admin/stats/?period=month&date=2026-07-15").data

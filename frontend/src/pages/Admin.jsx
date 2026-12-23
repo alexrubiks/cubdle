@@ -172,6 +172,11 @@ function StatsTab({ onNotFound }) {
             />
           </div>
         )}
+        {current?.announcement_seen !== undefined && (
+          <p className="text-center font-body text-xs text-black/60">
+            Annonce des nouveaux modes infinis : vue par <strong>{current.announcement_seen}</strong> joueur{current.announcement_seen > 1 ? 's' : ''} connecté{current.announcement_seen > 1 ? 's' : ''} au total
+          </p>
+        )}
       </div>
 
       {current && (

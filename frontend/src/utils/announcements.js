@@ -5,9 +5,12 @@ import { useUser } from './userContext';
 
 const KEY = 'infinite_new_games'; // cf. ANNOUNCEMENTS, core/views.py
 
+let sent = false; // une seule fois par visite, même si plusieurs composants utilisent le hook
+
 function saveSeen() {
   const token = localStorage.getItem('access_token');
-  if (!token) return;
+  if (!token || sent) return;
+  sent = true;
   fetch(API_URLS.authAnnouncements, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

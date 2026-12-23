@@ -132,6 +132,10 @@ def compute_stats(period, day):
             "endless_players": runs.values("user_id").distinct().count(),
             "endless_best_level": best + 1 if best is not None else None,
         },
+        # depuis le début, quelle que soit la période affichée
+        "announcement_seen": sum(
+            "infinite_new_games" in seen for seen in User.objects.values_list("seen_announcements", flat=True)
+        ),
         "per_game": per_game,
         "series": daily_series(end),
     }
