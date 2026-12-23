@@ -467,7 +467,8 @@ function LeaderboardModalV2({ onClose, initialGame = GENERAL, initialEndless = '
         {/* PÉRIODE + SÉLECTEUR (communs à tous les onglets, sauf le mode infini) */}
         {infini ? (
           <div className="mt-4 max-[425px]:mt-3 flex flex-col items-center gap-2">
-            <div className="flex rounded-xl border-2 border-black overflow-hidden">
+            {/* colonnes égales, à la largeur du plus long libellé */}
+            <div className="inline-grid grid-flow-col auto-cols-fr rounded-xl border-2 border-black overflow-hidden">
               {ENDLESS_GAMES.map((g) => (
                 <button
                   key={g.slug}
