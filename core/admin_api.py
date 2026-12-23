@@ -178,10 +178,17 @@ def admin_stats(request):
 #####  JOUEURS  ################################################################
 ################################################################################
 
-def _tokens(players):
-    """Jetons actuels du mode infini (recharge horaire comprise), sans rien enregistrer.
-    Un nombre par jeu : on renvoie celui du jeu le plus à court."""
-    return min((endless.refresh_tokens(p).tokens for p in players), default=endless.MAX_TOKENS)
+def _endless(players, best):
+    """Mode infini, un élément par jeu : jetons actuels (recharge comprise, rien n'est enregistré) et record."""
+    tokens = {p.game: endless.refresh_tokens(p).tokens for p in players}
+    return [
+        {
+            "game": game,
+            "tokens": tokens.get(game, endless.MAX_TOKENS),
+            "best_level": best[game] + 1 if game in best else None,
+        }
+        for game in endless.RULES
+    ]
 
 
 def serialize_user(user, played=None, best=None, players=(), streak=None):
@@ -197,8 +204,7 @@ def serialize_user(user, played=None, best=None, players=(), streak=None):
         "days_live": (played or {}).get("live", 0),
         "days_late": (played or {}).get("days", 0) - (played or {}).get("live", 0),
         "last_played": (played or {}).get("last"),
-        "endless_best_level": best + 1 if best is not None else None,
-        "endless_tokens": _tokens(players),
+        "endless": _endless(players, best or {}),
         "endless_max_tokens": endless.MAX_TOKENS,
         # Série 🔥 (même calcul que le badge des joueurs)
         "streak_current": (streak or {}).get("current", 0),
@@ -225,7 +231,9 @@ def admin_users(request):
     for row in live:
         if row["user_id"] in played:
             played[row["user_id"]]["live"] = row["days"]
-    best = dict(counted(EndlessRun.objects.filter(game=endless.DEFAULT_GAME)).values("user_id").annotate(best=Max("found_count")).values_list("user_id", "best"))
+    best = defaultdict(dict)
+    for row in counted(EndlessRun.objects.all()).values("user_id", "game").annotate(best=Max("found_count")).order_by():
+        best[row["user_id"]][row["game"]] = row["best"]
 
     players = defaultdict(list)
     for player in EndlessPlayer.objects.all():
@@ -267,12 +275,15 @@ def admin_user_update(request, pk):
             return Response({"error": "Nombre de jetons invalide."}, status=400)
         if not 0 <= tokens <= endless.MAX_TOKENS:
             return Response({"error": f"Entre 0 et {endless.MAX_TOKENS} jetons."}, status=400)
-        # Tous les jeux d'un coup ; la recharge repart de maintenant
-        players = [endless.get_player(user, game=game) for game in endless.RULES]
-        for player in players:
-            player.tokens = tokens
-            player.tokens_refreshed_at = timezone.now()
-            player.save(update_fields=["tokens", "tokens_refreshed_at"])
+        game = request.data.get("game")
+        if game not in endless.RULES:
+            return Response({"error": "Jeu inconnu."}, status=400)
+        # la recharge repart de maintenant
+        player = endless.get_player(user, game=game)
+        player.tokens = tokens
+        player.tokens_refreshed_at = timezone.now()
+        player.save(update_fields=["tokens", "tokens_refreshed_at"])
+        players = list(EndlessPlayer.objects.filter(user=user))
 
     if fields:
         user.save(update_fields=fields)

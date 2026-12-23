@@ -90,7 +90,9 @@ class AdminApiTests(TestCase):
         client = self.client_for(self.admin)
         rows = client.get("/api/admin/users/").data
         alice = next(r for r in rows if r["pseudo"] == "Alice")
-        self.assertEqual((alice["days_played"], alice["endless_best_level"]), (2, 7))
+        self.assertEqual(alice["days_played"], 2)
+        self.assertEqual({e["game"]: e["best_level"] for e in alice["endless"]},
+                         {"cubeur": 7, "compet": None, "podium": None, "nr": None})
         self.assertEqual((alice["days_live"], alice["days_late"]), (2, 0))
         bob = next(r for r in rows if r["pseudo"] == "Bob")
         self.assertEqual((bob["days_played"], bob["days_live"], bob["days_late"]), (2, 1, 1))  # 01/12 rattrapé
@@ -103,17 +105,26 @@ class AdminApiTests(TestCase):
         r = client.patch(f"/api/admin/users/{self.bob.id}/", {"pseudo": "Bob ❤️"}, format="json")
         self.assertEqual(r.status_code, 400)
 
-    def test_give_back_endless_tokens(self):
+    def test_give_back_endless_tokens_for_one_game(self):
         from core.models import EndlessPlayer
         client = self.client_for(self.admin)
-        EndlessPlayer.objects.create(user=self.bob, tokens=0, tokens_refreshed_at=datetime.now(dt_timezone.utc))
-        self.assertEqual(next(r for r in client.get("/api/admin/users/").data if r["pseudo"] == "Bob")["endless_tokens"], 0)
-        r = client.patch(f"/api/admin/users/{self.bob.id}/", {"endless_tokens": 3}, format="json")
-        self.assertEqual(r.data["endless_tokens"], 3)
-        self.assertEqual({p.tokens for p in EndlessPlayer.objects.filter(user=self.bob)}, {3})  # tous les jeux
-        # un joueur qui n'a jamais joué au mode infini a ses 3 jetons
-        self.assertEqual(client.get(f"/api/admin/users/?q=MART").data[0]["endless_tokens"], 3)
-        self.assertEqual(client.patch(f"/api/admin/users/{self.bob.id}/", {"endless_tokens": 9}, format="json").status_code, 400)
+        url = f"/api/admin/users/{self.bob.id}/"
+        for game, tokens in (("cubeur", 0), ("nr", 1)):
+            EndlessPlayer.objects.create(user=self.bob, game=game, tokens=tokens,
+                                         tokens_refreshed_at=datetime.now(dt_timezone.utc))
+
+        def tokens():
+            row = next(r for r in client.get("/api/admin/users/?q=DURA").data)
+            return {e["game"]: e["tokens"] for e in row["endless"]}
+
+        self.assertEqual(tokens(), {"cubeur": 0, "compet": 3, "podium": 3, "nr": 1})
+        r = client.patch(url, {"endless_tokens": 3, "game": "nr"}, format="json")
+        self.assertEqual({e["game"]: e["tokens"] for e in r.data["endless"]}, tokens())
+        self.assertEqual(tokens(), {"cubeur": 0, "compet": 3, "podium": 3, "nr": 3})
+        # jeu absent ou inconnu, nombre impossible : refusé, rien ne change
+        for body in ({"endless_tokens": 3}, {"endless_tokens": 3, "game": "x"}, {"endless_tokens": 9, "game": "cubeur"}):
+            self.assertEqual(client.patch(url, body, format="json").status_code, 400)
+        self.assertEqual(tokens()["cubeur"], 0)
 
     def test_users_list_streaks(self):
         # Même calcul que le badge 🔥 des joueurs, y compris le report d'avant décembre

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Heart, Pencil, Check, X, Search, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Heart, Pencil, Check, X, Search } from 'lucide-react';
 import { Coins } from '../components/ui/TokenStack';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import NotFound from './NotFound';
 import { GAMES } from '../utils/games';
 import { addDays, formatDateFr, getParisToday, ARCHIVE_START } from '../utils/dates';
 import { fetchAdminStats, fetchAdminUsers, updateAdminUser } from '../utils/admin';
+import { endlessGame } from '../utils/endless';
 import { validatePseudo, PSEUDO_MAX_LENGTH } from '../utils/pseudo';
 
 /*
@@ -231,7 +232,51 @@ function StatsTab({ onNotFound }) {
 
 // ─── Joueurs ────────────────────────────────────────────────────────────────
 
-function PlayerRow({ user, onChange }) {
+/** « Aujourd'hui », « Hier », « Il y a 5 j », sinon la date. */
+function lastPlayedLabel(date, today) {
+  if (!date) return 'Jamais joué';
+  const days = Math.round((Date.parse(today) - Date.parse(date)) / 86400000);
+  if (days <= 0) return "Aujourd'hui";
+  if (days === 1) return 'Hier';
+  if (days < 30) return `Il y a ${days} j`;
+  return `Le ${date.split('-').reverse().join('/')}`;
+}
+
+const bestLevel = (user) => Math.max(0, ...user.endless.map((g) => g.best_level ?? 0));
+
+const SORTS = [
+  { slug: 'days', label: 'Jours joués', value: (u) => u.days_played },
+  { slug: 'last', label: 'Dernière visite', value: (u) => (u.last_played ? Date.parse(u.last_played) : 0) },
+  { slug: 'streak', label: 'Série', value: (u) => u.streak_current },
+  { slug: 'endless', label: 'Mode infini', value: bestLevel },
+];
+
+const ICON_BUTTON = 'flex h-9 w-9 shrink-0 items-center justify-center transition-transform hover:scale-110 disabled:opacity-50';
+
+/** Mode infini d'un jeu : record, et jetons (un clic les remet au maximum). */
+function EndlessCell({ entry, max, saving, onRefill }) {
+  const game = endlessGame(entry.game);
+  const full = entry.tokens >= max;
+  return (
+    <div className="flex flex-col overflow-hidden rounded-lg border-2 border-black bg-white">
+      <span className={`py-0.5 text-center font-body text-[0.6875rem] font-bold ${game.color}`}>{game.label}</span>
+      <span className={`pt-1 text-center font-title text-sm font-extrabold leading-none ${entry.best_level ? '' : 'text-black/30'}`}>
+        {entry.best_level ? `Niv. ${entry.best_level}` : '–'}
+      </span>
+      <button
+        onClick={onRefill}
+        disabled={saving || full}
+        aria-label={full ? `${game.label} : jetons au maximum` : `Redonner les jetons ${game.label}`}
+        className="flex min-h-9 items-center justify-center enabled:hover:bg-cubdle-yellow/30 enabled:active:bg-cubdle-yellow/60"
+      >
+        <Coins tokens={entry.tokens} max={max} size="sm" />
+      </button>
+    </div>
+  );
+}
+
+/** Carte d'un joueur : identité, activité, puis mode infini. */
+function PlayerCard({ user, today, onChange }) {
   const [editing, setEditing] = useState(false);
   const [pseudo, setPseudo] = useState(user.pseudo);
   const [error, setError] = useState(null);
@@ -253,90 +298,83 @@ function PlayerRow({ user, onChange }) {
     if (await save({ pseudo: clean })) setEditing(false);
   };
 
+  const cancel = () => { setEditing(false); setPseudo(user.pseudo); setError(null); };
+  const heartLabel = user.is_supporter ? 'Retirer le badge ❤️' : 'Donner le badge ❤️';
+
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-black/5 px-3 py-2">
-      <button
-        onClick={() => save({ is_supporter: !user.is_supporter })}
-        disabled={saving}
-        title={user.is_supporter ? 'Retirer le badge ❤️' : 'Donner le badge ❤️'}
-        className="shrink-0 transition-transform hover:scale-110 disabled:opacity-50"
-      >
-        <Heart size={22} strokeWidth={2.5} className={user.is_supporter ? 'text-black fill-cubdle-red' : 'text-black/25'} />
-      </button>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        {editing ? (
-          <div className="flex items-center gap-1.5">
-            <input
-              autoFocus
-              value={pseudo}
-              maxLength={PSEUDO_MAX_LENGTH}
-              onChange={(e) => setPseudo(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') savePseudo();
-                if (e.key === 'Escape') { setEditing(false); setPseudo(user.pseudo); setError(null); }
-              }}
-              className="min-w-0 flex-1 rounded-lg border-2 border-black px-2 py-0.5 font-body text-sm font-bold"
-            />
-            <button onClick={savePseudo} disabled={saving} title="Valider" className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-black bg-cubdle-yellow">
-              <Check size={14} strokeWidth={3} />
-            </button>
-            <button onClick={() => { setEditing(false); setPseudo(user.pseudo); setError(null); }} title="Annuler" className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-black bg-white">
-              <X size={14} strokeWidth={3} />
-            </button>
-          </div>
-        ) : (
-          <span className="flex min-w-0 items-center gap-1.5 font-body text-sm font-bold">
-            <span className="truncate">{user.pseudo}</span>
-            <button onClick={() => setEditing(true)} title="Modifier le pseudo" className="shrink-0 hover:opacity-60">
-              <Pencil size={13} strokeWidth={2.5} />
-            </button>
-          </span>
-        )}
-        {/* Une info par ligne */}
-        <div className="flex flex-col font-body text-[0.6875rem] leading-snug text-black/50">
-          <a href={`https://www.worldcubeassociation.org/persons/${user.wca_id}`} target="_blank" rel="noreferrer" className="w-fit underline-offset-2 hover:underline">{user.wca_id}</a>
-          <span>
-            {user.days_played} jour{user.days_played > 1 ? 's' : ''} joué{user.days_played > 1 ? 's' : ''}
-            {user.days_played > 0 && ` (${user.days_live ?? 0} en direct · ${user.days_late ?? 0} rattrapé${(user.days_late ?? 0) > 1 ? 's' : ''})`}
-          </span>
-          {user.last_played && <span>Dernier jour joué : {short(String(user.last_played))}</span>}
-          {user.streak_best > 0 && <span>🔥 Meilleure série : {user.streak_best}</span>}
-          {user.endless_best_level && <span>∞ Mode infini Cubeur : niv. {user.endless_best_level}</span>}
+    <li className="flex flex-col gap-2.5 rounded-xl bg-black/5 p-3">
+      {editing ? (
+        <div className="flex items-center gap-1.5">
+          <input
+            autoFocus
+            value={pseudo}
+            maxLength={PSEUDO_MAX_LENGTH}
+            aria-label="Nouveau pseudo"
+            onChange={(e) => setPseudo(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') savePseudo();
+              if (e.key === 'Escape') cancel();
+            }}
+            className="min-h-10 min-w-0 flex-1 rounded-lg border-2 border-black bg-white px-2 font-body text-base font-bold"
+          />
+          <button onClick={savePseudo} disabled={saving} aria-label="Valider" className={`${ICON_BUTTON} rounded-full border-2 border-black bg-cubdle-yellow`}><Check size={16} strokeWidth={3} /></button>
+          <button onClick={cancel} aria-label="Annuler" className={`${ICON_BUTTON} rounded-full border-2 border-black bg-white`}><X size={16} strokeWidth={3} /></button>
         </div>
-        {error && <span className="font-body text-xs font-bold text-red-600">{error}</span>}
-      </div>
-
-      {/* Série en cours, comme dans le menu : grisée tant que les jeux du jour ne sont pas tous finis */}
-      {user.streak_current > 0 && (
-        <span
-          title={user.streak_today_done
-            ? `Série de ${user.streak_current} jour${user.streak_current > 1 ? 's' : ''}, jeux du jour terminés`
-            : `Série de ${user.streak_current} jour${user.streak_current > 1 ? 's' : ''}, jeux du jour pas encore tous terminés`}
-          className="flex shrink-0 items-center gap-1 font-title text-lg font-extrabold leading-none"
-        >
-          <span className={user.streak_today_done ? '' : 'grayscale opacity-60'}>🔥</span>
-          <span className={user.streak_today_done ? 'text-black' : 'text-black/40'}>{user.streak_current}</span>
-        </span>
+      ) : (
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-center">
+            <span className="min-w-0 break-words font-body text-base font-bold leading-tight">{user.pseudo}</span>
+            {/* -my : grandes zones de clic sans écarter les lignes */}
+            <button onClick={() => setEditing(true)} title="Modifier le pseudo" aria-label="Modifier le pseudo" className={`${ICON_BUTTON} -my-2`}>
+              <Pencil size={14} strokeWidth={2.5} />
+            </button>
+            <button onClick={() => save({ is_supporter: !user.is_supporter })} disabled={saving} title={heartLabel} aria-label={heartLabel} className={`${ICON_BUTTON} -my-2 ml-auto`}>
+              <Heart size={17} strokeWidth={2.5} className={user.is_supporter ? 'fill-cubdle-red' : 'text-black/25'} />
+            </button>
+            {/* Série : grisée tant que les jeux du jour ne sont pas tous finis. Largeur fixe : cœurs alignés */}
+            <span
+              title={`Meilleure série : ${user.streak_best}`}
+              className={`flex min-w-[3.25rem] shrink-0 items-center justify-end gap-1 font-title text-base font-extrabold leading-tight ${user.streak_today_done ? '' : 'text-black/40'}`}
+            >
+              {user.streak_current > 0 && (
+                <><span className={user.streak_today_done ? '' : 'opacity-60 grayscale'}>🔥</span>{user.streak_current}</>
+              )}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 font-body text-xs text-black/60">
+            <a href={`https://www.worldcubeassociation.org/persons/${user.wca_id}`} target="_blank" rel="noreferrer" className="font-light underline-offset-2 hover:underline">
+              {user.wca_id}
+            </a>
+            <span title={`${user.days_live} en direct, ${user.days_late} en décalé`}>
+              <strong className="text-black">{user.days_played} jour{user.days_played > 1 ? 's' : ''}</strong>
+              {' · '}{lastPlayedLabel(user.last_played && String(user.last_played), today)}
+            </span>
+          </div>
+        </div>
       )}
+      {error && <span className="font-body text-xs font-bold text-red-600">{error}</span>}
 
-      {/* Jetons du mode infini : un clic les remet au maximum */}
-      <button
-        onClick={() => save({ endless_tokens: user.endless_max_tokens })}
-        disabled={saving || user.endless_tokens >= user.endless_max_tokens}
-        title={user.endless_tokens >= user.endless_max_tokens ? 'Jetons au maximum' : 'Remettre les jetons du mode infini au maximum'}
-        className="flex shrink-0 items-center gap-1.5 rounded-full border-2 border-black bg-white px-2 py-1 transition-transform hover:scale-105 disabled:cursor-default disabled:border-black/20 disabled:hover:scale-100"
-      >
-        <Coins tokens={user.endless_tokens} max={user.endless_max_tokens} size="sm" />
-        {user.endless_tokens < user.endless_max_tokens && <RotateCcw size={14} strokeWidth={3} />}
-      </button>
-    </div>
+      <div className="grid grid-cols-4 gap-1.5">
+        {user.endless.map((entry) => (
+          <EndlessCell
+            key={entry.game}
+            entry={entry}
+            max={user.endless_max_tokens}
+            saving={saving}
+            onRefill={() => save({ endless_tokens: user.endless_max_tokens, game: entry.game })}
+          />
+        ))}
+      </div>
+    </li>
   );
 }
 
 function PlayersTab({ onNotFound }) {
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState(null);
+  const [sortSlug, setSortSlug] = useState('days');
+  const [onlySupporters, setOnlySupporters] = useState(false);
+  const today = getParisToday();
 
   useEffect(() => {
     let cancelled = false;
@@ -350,8 +388,20 @@ function PlayersTab({ onNotFound }) {
     return () => { cancelled = true; clearTimeout(id); };
   }, [query, onNotFound]);
 
-  const replace = (updated) => setUsers((list) => list.map((u) => (u.id === updated.id ? { ...u, is_supporter: updated.is_supporter, pseudo: updated.pseudo, endless_tokens: updated.endless_tokens } : u)));
+  // La réponse d'une modification ne contient ni les scores ni les records : on ne reprend que le reste
+  const replace = (updated) => setUsers((list) => list.map((u) => (u.id === updated.id ? {
+    ...u,
+    is_supporter: updated.is_supporter,
+    pseudo: updated.pseudo,
+    endless: u.endless.map((g, i) => ({ ...g, tokens: updated.endless[i].tokens })),
+  } : u)));
+
+  const sort = SORTS.find((s) => s.slug === sortSlug);
   const supporters = users?.filter((u) => u.is_supporter).length ?? 0;
+  const activeToday = users?.filter((u) => String(u.last_played) === today).length ?? 0;
+  const visible = (users ?? [])
+    .filter((u) => !onlySupporters || u.is_supporter)
+    .sort((a, b) => sort.value(b) - sort.value(a) || b.days_played - a.days_played || a.pseudo.localeCompare(b.pseudo));
 
   return (
     <div className={`${CARD} flex flex-col gap-3`}>
@@ -361,20 +411,37 @@ function PlayersTab({ onNotFound }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Pseudo ou ID WCA…"
-          className="w-full rounded-xl border-2 border-black bg-white py-2 pl-9 pr-3 font-body text-sm outline-none focus:border-cubdle-yellow"
+          className="w-full rounded-xl border-2 border-black bg-white py-2 pl-9 pr-3 font-body text-base outline-none focus:border-cubdle-yellow"
         />
       </div>
-      {users && (
-        <span className="font-body text-xs text-black/50">
-          {users.length} joueur{users.length > 1 ? 's' : ''} · {supporters} soutien{supporters > 1 ? 's' : ''} ❤️
-        </span>
-      )}
+
+      <div className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-2 font-body text-xs text-black/60">
+          <span className="shrink-0 max-[360px]:sr-only">Trier par</span>
+          <select value={sortSlug} onChange={(e) => setSortSlug(e.target.value)} className="min-h-10 min-w-0 flex-1 rounded-lg border-2 border-black bg-white px-2 font-body text-sm font-bold text-black">
+            {SORTS.map((s) => <option key={s.slug} value={s.slug}>{s.label}</option>)}
+          </select>
+        </label>
+        <button
+          onClick={() => setOnlySupporters((v) => !v)}
+          aria-pressed={onlySupporters}
+          className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border-2 border-black px-3 font-body text-sm font-bold ${onlySupporters ? 'bg-cubdle-yellow' : 'bg-white'}`}
+        >
+          <Heart size={14} strokeWidth={2.5} className="fill-cubdle-red" /> Soutiens
+        </button>
+      </div>
+
       {users === null ? (
         <p className="py-4 text-center font-body text-sm text-black/50">Chargement...</p>
       ) : (
-        <div className="flex flex-col gap-1.5">
-          {users.map((u) => <PlayerRow key={u.id} user={u} onChange={replace} />)}
-        </div>
+        <>
+          <span className="font-body text-xs text-black/50">
+            {users.length} joueur{users.length > 1 ? 's' : ''} · {activeToday} aujourd'hui · {supporters} soutien{supporters > 1 ? 's' : ''}
+          </span>
+          <ul className="flex flex-col gap-2">
+            {visible.map((u) => <PlayerCard key={u.id} user={u} today={today} onChange={replace} />)}
+          </ul>
+        </>
       )}
     </div>
   );
