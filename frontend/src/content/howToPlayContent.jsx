@@ -49,7 +49,7 @@ export const HOW_TO_PLAY_CONTENT = {
     title: "Mode infini Cubeur",
     body: (
       <>
-        Devine des <strong>cubeurs à la suite</strong>, sans limite : à chaque cubeur trouvé, tu passes au <strong>niveau suivant</strong>, et les cubeurs sont de moins en moins connus.
+        Devine des <strong>cubeurs à la suite</strong>, sans limite : à chaque cubeur trouvé, tu passes au <strong>niveau suivant</strong>, et les cubeurs sont de moins en moins connus. Comme dans le jeu du jour, ils sont tous classés <strong>80e ou mieux</strong> dans au moins une épreuve.
         <br /><br />
         🎲 Ta toute première proposition, le <strong>starter</strong>, est gratuite : elle te sert de point de départ.
         <br /><br />

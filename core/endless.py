@@ -20,9 +20,9 @@ from zoneinfo import ZoneInfo
 from django.core.cache import cache
 from django.utils import timezone
 
-from core.cubeur_weight import scores_for
+from core.cubeur_weight import drawable_cubeurs, scores_for
 from core.dates import LAUNCH_DATE
-from core.models import Cubeur, EndlessPlayer, EndlessRun
+from core.models import EndlessPlayer, EndlessRun
 
 
 @dataclass(frozen=True)
@@ -87,10 +87,10 @@ def counted(runs):
 ################################################################################
 
 def popularity_order():
-    """Ids des cubeurs actifs, du plus connu au moins connu (mis en cache 10 min)."""
+    """Ids des cubeurs à deviner (les mêmes que le jeu du jour), du plus connu au moins connu (mis en cache 10 min)."""
     order = cache.get(POPULARITY_CACHE_KEY)
     if order is None:
-        ids = list(Cubeur.objects.filter(is_active=True).values_list("id", flat=True))
+        ids = list(drawable_cubeurs().values_list("id", flat=True))
         scores = scores_for(ids)
         order = sorted(ids, key=lambda cid: (-scores[cid], cid))
         cache.set(POPULARITY_CACHE_KEY, order, POPULARITY_CACHE_SECONDS)

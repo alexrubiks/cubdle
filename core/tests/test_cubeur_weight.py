@@ -1,9 +1,11 @@
 """Score de notoriété (Cubeur du jour + mode infini)."""
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
 
-from core.cubeur_weight import EVENT_GROUPS, base_score, daily_cubeurs, daily_weights, scores_for
+from core.cubeur_weight import EVENT_GROUPS, base_score, drawable_cubeurs, daily_weights, scores_for
+from core.endless import popularity_order
 from core.management.commands.generate_daily_challenge import Command as GenerateCommand
 from core.models import Cubeur, CubeurRanking, Event
 
@@ -85,12 +87,14 @@ class ScoresForTests(TestCase):
         with self.assertNumQueries(3):
             scores_for(ids)
 
-    def test_daily_cubeur_is_80th_or_better_in_one_event(self):
+    def test_drawn_cubeur_is_80th_or_better_in_one_event(self):
         in_80 = self.cubeur(1, ("333", "average", 80), ("333bf", "single", 95))
         self.cubeur(2, ("333", "average", 81), ("333bf", "single", 100))
         self.cubeur(3, ("333", "single", 10), ("333", "average", 90))  # 10e au single : pas le classement affiché
         self.cubeur(4, ("333", "average", 1), is_active=False)
-        self.assertEqual(list(daily_cubeurs()), [in_80])
+        self.assertEqual(list(drawable_cubeurs()), [in_80])
         with patch("core.management.commands.generate_daily_challenge.random.choices",
                    side_effect=lambda items, weights, k: items):
             self.assertEqual(GenerateCommand()._pick_cubeur(), in_80)
+        cache.clear()
+        self.assertEqual(popularity_order(), [in_80.id])  # mode infini : même liste

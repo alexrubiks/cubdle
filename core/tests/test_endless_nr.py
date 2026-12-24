@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
 from core import endless, endless_nr
-from core.models import Cubeur, EndlessRun, NationalRecord, User
+from core.models import Cubeur, CubeurRanking, EndlessRun, Event, NationalRecord, User
 
 LAUNCHED = patch("core.endless_views.is_launched", return_value=True)
 OLD_LAUNCH = patch("core.endless.launch_start", return_value=datetime(2026, 8, 1, tzinfo=dt_timezone.utc))
@@ -156,7 +156,9 @@ class EndlessNRTests(TestCase):
     # --- séparation des jeux -------------------------------------------------
 
     def test_games_do_not_share_tokens_runs_or_leaderboard(self):
-        Cubeur.objects.create(wca_id="2015CUBE01", first_name="A", last_name="B", wca_year=2015)
+        cubeur = Cubeur.objects.create(wca_id="2015CUBE01", first_name="A", last_name="B", wca_year=2015)
+        event = Event.objects.get_or_create(slug="333", defaults={"name": "3x3x3"})[0]
+        CubeurRanking.objects.create(cubeur=cubeur, event=event, result_type="average", national_rank=1)
         self.start("cubeur")
         self.start("nr")
         self.assertEqual(EndlessRun.objects.filter(user=self.alice, status="active").count(), 2)

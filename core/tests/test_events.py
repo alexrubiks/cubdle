@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
-from core.cubeur_weight import base_score, counting_groups, daily_cubeurs, scores_for
+from core.cubeur_weight import base_score, counting_groups, drawable_cubeurs, scores_for
 from core.events import event_counts
 from core.management.commands.generate_daily_challenge import Command as GenerateCommand
 from core.models import Competition, Cubeur, CubeurRanking, Event
@@ -90,7 +90,7 @@ class DatabaseTests(TestCase):
             self.assertGreater(scores_for([fto])[fto], 1)
 
     def test_daily_cubeur_needs_a_counting_event(self):
-        names = lambda day: set(daily_cubeurs(day).values_list("last_name", flat=True))
+        names = lambda day: set(drawable_cubeurs(day).values_list("last_name", flat=True))
         self.assertEqual(names(FTO_EVE), {"333", "clock"})
         self.assertEqual(names(FTO_DAY), {"333", "clock", "fto"})
         self.assertEqual(names(CLOCK_END), {"333", "fto"})

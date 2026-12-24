@@ -5,7 +5,7 @@ import math
 import random
 import requests
 from bs4 import BeautifulSoup
-from core.cubeur_weight import daily_cubeurs, daily_weights
+from core.cubeur_weight import drawable_cubeurs, daily_weights
 from core.events import event_counts
 from core.models import DailyChallenge, Cubeur, Competition, CubeurRanking, Event, ChampionshipResult, NationalRecord
 
@@ -190,7 +190,7 @@ class Command(BaseCommand):
 
     def _pick_cubeur(self, target_date=None):
         recent = DailyChallenge.objects.filter(date__gte=CUTOFF).values_list('cubeur_id', flat=True)
-        eligible = daily_cubeurs(target_date)
+        eligible = drawable_cubeurs(target_date)
         # Replis pour toujours avoir un défi : tirés récemment, puis tous les actifs
         cubeurs = (
             list(eligible.exclude(id__in=recent))

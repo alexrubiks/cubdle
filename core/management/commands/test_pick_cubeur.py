@@ -3,7 +3,7 @@ from collections import Counter
 
 from django.core.management.base import BaseCommand
 
-from core.cubeur_weight import daily_cubeurs, daily_weights, scores_for
+from core.cubeur_weight import drawable_cubeurs, daily_weights, scores_for
 from core.management.commands.generate_daily_challenge import Command as GenerateDailyChallenge
 
 
@@ -25,7 +25,7 @@ class Command(BaseCommand):
         n = options["n"]
 
         # --- Top 150 par score ---
-        cubeurs = list(daily_cubeurs())
+        cubeurs = list(drawable_cubeurs())
         scores = scores_for([c.id for c in cubeurs])
         scored = [(c, scores[c.id]) for c in cubeurs]
         scored.sort(key=lambda x: x[1], reverse=True)

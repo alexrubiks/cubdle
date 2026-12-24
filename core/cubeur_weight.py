@@ -56,8 +56,10 @@ MEDAL_FULL = 200
 
 # Cubeur du jour : plus l'exposant est grand, plus les cubeurs connus sortent souvent
 CUBEUR_WEIGHT_EXPONENT = 1.75
-# … et il faut être au moins à ce rang dans une épreuve (annoncé dans « Comment jouer »)
-DAILY_MAX_RANK = 80
+
+# Jeu du jour et mode infini : il faut être au moins à ce rang dans une épreuve
+# (annoncé dans « Comment jouer »)
+DRAW_MAX_RANK = 80
 
 
 def is_official_result(slug, result_type):
@@ -145,14 +147,14 @@ def scores_for(cubeur_ids):
     }
 
 
-def daily_cubeurs(day=None):
+def drawable_cubeurs(day=None):
     """
-    Cubeurs actifs qui peuvent être le Cubeur du jour : DAILY_MAX_RANK ou mieux dans au moins une
+    Cubeurs actifs à deviner (jeu du jour et mode infini) : DRAW_MAX_RANK ou mieux dans au moins une
     épreuve qui compte ce jour-là, au classement affiché dans la grille (single en blind, sinon moyenne).
     """
     rows = (
         CubeurRanking.objects
-        .filter(cubeur__is_active=True, national_rank__lte=DAILY_MAX_RANK)
+        .filter(cubeur__is_active=True, national_rank__lte=DRAW_MAX_RANK)
         .values_list("cubeur_id", "event__slug", "result_type")
     )
     ids = {cid for cid, slug, result_type in rows if is_official_result(slug, result_type) and event_counts(slug, day)}
