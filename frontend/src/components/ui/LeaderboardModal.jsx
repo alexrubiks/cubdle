@@ -4,7 +4,6 @@ import { X, Trophy, Lock, Crown, ChevronLeft, ChevronRight, History, Coins, Infi
 import { API_URLS } from '../../utils';
 import { isLaunched, getParisToday, addDays, formatDateFr, ARCHIVE_START } from '../../utils/dates';
 import { loadProgress } from '../../utils/localProgress';
-import LeaderboardModalLegacy from './LeaderboardModalLegacy';
 import UserBadge from './UserBadge';
 import EndlessBoard from './EndlessBoard';
 import { ENDLESS_GAMES, SHOW_BADGES } from '../../utils/endless';
@@ -310,12 +309,7 @@ function Row({ rank, pseudo, right, sub, subFull = false, isMe, faded, crowned, 
   );
 }
 
-/** Nouvelle modale à partir du lancement (1er décembre), ancienne avant. */
-export default function LeaderboardModal(props) {
-  return isLaunched() ? <LeaderboardModalV2 {...props} /> : <LeaderboardModalLegacy {...props} />;
-}
-
-function LeaderboardModalV2({ onClose, initialGame = GENERAL, initialEndless = 'cubeur' }) {
+export default function LeaderboardModal({ onClose, initialGame = GENERAL, initialEndless = 'cubeur' }) {
   const today = getParisToday();
   // Ouvert depuis un jeu en archive : on affiche directement le jour du défi
   const archiveDate = useArchiveDate();
