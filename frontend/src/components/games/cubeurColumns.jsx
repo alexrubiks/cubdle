@@ -1,5 +1,5 @@
 import { PeriodCell, RubikCell, NameCell } from '../ui/RubikCell';
-import { getRankingDirection, getDirection, EVENTS_ORDER, EVENTS_SINGLE, EVENT_LABEL } from '../../utils';
+import { getRankingDirection, getDirection, eventsShown, EVENTS_SINGLE, EVENT_LABEL } from '../../utils';
 import { getSkips } from '../../utils/localProgress';
 import { interleaveSkips, skippedTotal } from '../../utils/skips';
 import { HeaderCell } from '../ui/HeaderCell';
@@ -33,7 +33,7 @@ function genderLabel(v) {
   return '?';
 }
 
-const eventColumns = EVENTS_ORDER.map(slug => ({
+const eventColumns = (day) => eventsShown('cubeur', day).map(slug => ({
   key: `event-${slug}`,
   width: '3rem',
   header: <EventHeaderCell slug={slug} label={EVENT_LABEL[slug]} />,
@@ -41,8 +41,10 @@ const eventColumns = EVENTS_ORDER.map(slug => ({
     const rt = EVENTS_SINGLE.has(slug) ? 'single' : 'average';
     const r  = guess.comparison.rankings?.[`${slug}_${rt}`];
 
-    if (!r || r.value === null) {
-      return r?.status === 'correct'
+    // Proposition enregistrée avant l'ajout de l'épreuve : on ne sait pas, donc case neutre
+    if (!r) return <RubikCell color="tile-none" />;
+    if (r.value === null) {
+      return r.status === 'correct'
         ? <RubikCell color="tile-correct">—</RubikCell>
         : <RubikCell color="tile-wrong">—</RubikCell>;
     }
@@ -95,7 +97,8 @@ export function buildShareTextCubeur(guesses) {
   ].join('\n');
 }
 
-export const cubeurColumns = [
+/** Colonnes de « Devine le cubeur » pour le défi du jour `day` (YYYY-MM-DD). */
+export const cubeurColumns = (day) => [
   {
     key: 'nom',
     width: '10rem',
@@ -198,8 +201,6 @@ export const cubeurColumns = [
     },
   },
   separator('sep-podiums'),
-  ...eventColumns,
+  ...eventColumns(day),
 ];
 
-
-export default cubeurColumns;

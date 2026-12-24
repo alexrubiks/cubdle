@@ -16,6 +16,7 @@
   {"model": "core.event", "pk": 15, "fields": {"slug": "444bf", "name": "4x4x4 Blindfolded", "has_avg": true}},
   {"model": "core.event", "pk": 16, "fields": {"slug": "555bf", "name": "5x5x5 Blindfolded", "has_avg": true}},
   {"model": "core.event", "pk": 17, "fields": {"slug": "333mbf", "name": "3x3x3 Multi-Blind", "has_avg": false}},
+  {"model": "core.event", "pk": 18, "fields": {"slug": "fto", "name": "Face Turning Octahedron", "has_avg": true}},
 
   {"model": "core.game", "pk": 1, "fields": {"slug": "cubeur", "name": "Devine le cubeur"}},
   {"model": "core.game", "pk": 2, "fields": {"slug": "compet", "name": "Devine la compet"}},

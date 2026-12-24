@@ -20,6 +20,8 @@ from math import sqrt
 
 from django.db.models import Max
 
+from core.dates import today as paris_today
+from core.events import event_counts
 from core.models import Cubeur, CubeurRanking
 
 EVENT_GROUPS = {
@@ -35,6 +37,7 @@ EVENT_GROUPS = {
     "pyram": ["pyram"],
     "skewb": ["skewb"],
     "sq1": ["sq1"],
+    "fto": ["fto"],
 }
 GROUP_OF = {slug: group for group, slugs in EVENT_GROUPS.items() for slug in slugs}
 SINGLE_EVENTS = set(EVENT_GROUPS["blind"])  # classées au single ; les autres à la moyenne
@@ -53,6 +56,8 @@ MEDAL_FULL = 200
 
 # Cubeur du jour : plus l'exposant est grand, plus les cubeurs connus sortent souvent
 CUBEUR_WEIGHT_EXPONENT = 1.75
+# … et il faut être au moins à ce rang dans une épreuve (annoncé dans « Comment jouer »)
+DAILY_MAX_RANK = 80
 
 
 def is_official_result(slug, result_type):
@@ -65,21 +70,27 @@ def event_factor(size):
     return sqrt(min(1, size / FULL_EVENT_SIZE))
 
 
-def base_score(ranks, sizes, competitions=0, medals=0):
+def counting_groups(day=None):
+    """Groupes d'épreuves qui comptent à cette date (FTO à partir de…, Clock jusqu'à… : core/events.py)."""
+    return {group for group, slugs in EVENT_GROUPS.items() if any(event_counts(slug, day) for slug in slugs)}
+
+
+def base_score(ranks, sizes, competitions=0, medals=0, day=None):
     """
-    ranks : {slug: rang national}, sizes : {slug: nombre de classés}.
+    ranks : {slug: rang national}, sizes : {slug: nombre de classés}, day : défaut aujourd'hui.
     Renvoie un score >= 1.
     """
+    groups = counting_groups(day)
     fame = defaultdict(float)
     versatility = defaultdict(float)
     national_best = 0
     for slug, rank in ranks.items():
         group = GROUP_OF.get(slug)
-        if group is None:
+        if group not in groups:
             continue
         factor = event_factor(sizes[slug])
         event_fame = factor * FAME_POINTS / (1 + ((rank - 1) / (FAME_HALF_RANK - 1)) ** 2)
-        event_versatility = factor * VERSATILITY_POINTS / len(EVENT_GROUPS) / (1 + rank / VERSATILITY_HALF_RANK)
+        event_versatility = factor * VERSATILITY_POINTS / len(groups) / (1 + rank / VERSATILITY_HALF_RANK)
         fame[group] = max(fame[group], event_fame)
         versatility[group] = max(versatility[group], event_versatility)
         if rank == 1:
@@ -112,6 +123,7 @@ def event_sizes():
 
 def scores_for(cubeur_ids):
     """{cubeur_id: score de notoriété}, en trois requêtes quel que soit le nombre de cubeurs."""
+    day = paris_today()
     ranks = defaultdict(dict)
     sizes = event_sizes()
     rows = (
@@ -128,9 +140,23 @@ def scores_for(cubeur_ids):
         "id", "competition_count", "gold_count", "silver_count", "bronze_count",
     )
     return {
-        cid: base_score(ranks.get(cid, {}), sizes, competitions, gold + silver + bronze)
+        cid: base_score(ranks.get(cid, {}), sizes, competitions, gold + silver + bronze, day)
         for cid, competitions, gold, silver, bronze in cubeurs
     }
+
+
+def daily_cubeurs(day=None):
+    """
+    Cubeurs actifs qui peuvent être le Cubeur du jour : DAILY_MAX_RANK ou mieux dans au moins une
+    épreuve qui compte ce jour-là, au classement affiché dans la grille (single en blind, sinon moyenne).
+    """
+    rows = (
+        CubeurRanking.objects
+        .filter(cubeur__is_active=True, national_rank__lte=DAILY_MAX_RANK)
+        .values_list("cubeur_id", "event__slug", "result_type")
+    )
+    ids = {cid for cid, slug, result_type in rows if is_official_result(slug, result_type) and event_counts(slug, day)}
+    return Cubeur.objects.filter(is_active=True, id__in=ids)
 
 
 def daily_weights(cubeurs):

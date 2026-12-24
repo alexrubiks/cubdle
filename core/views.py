@@ -526,6 +526,7 @@ ALL_RANKINGS = [
     ('pyram', 'average'),
     ('skewb', 'average'),
     ('sq1', 'average'),
+    ('fto', 'average'),
     ('444bf', 'single'),
     ('555bf', 'single'),
     ('333mbf', 'single'),

@@ -3,8 +3,7 @@ from collections import Counter
 
 from django.core.management.base import BaseCommand
 
-from core.cubeur_weight import daily_weights, scores_for
-from core.models import Cubeur
+from core.cubeur_weight import daily_cubeurs, daily_weights, scores_for
 from core.management.commands.generate_daily_challenge import Command as GenerateDailyChallenge
 
 
@@ -26,13 +25,13 @@ class Command(BaseCommand):
         n = options["n"]
 
         # --- Top 150 par score ---
-        cubeurs = list(Cubeur.objects.filter(is_active=True))
+        cubeurs = list(daily_cubeurs())
         scores = scores_for([c.id for c in cubeurs])
         scored = [(c, scores[c.id]) for c in cubeurs]
         scored.sort(key=lambda x: x[1], reverse=True)
 
         self.stdout.write(self.style.SUCCESS(
-            f"\n=== Top 150 cubeurs par score ({len(scored)} actifs au total) ===\n"
+            f"\n=== Top 150 cubeurs par score ({len(scored)} tirables au total) ===\n"
         ))
         for i, (c, score) in enumerate(scored[:150], start=1):
             self.stdout.write(f"{i:>3}. {c.first_name} {c.last_name:<25} score={score:.2f}")

@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 import requests
+from core.events import event_counts
 from core.models import Cubeur, CubeurRanking, Event
 
 SINGLE_ONLY_EVENTS = {"333bf", "444bf", "555bf", "333mbf"}
@@ -66,6 +67,8 @@ class Command(BaseCommand):
         cubers_id = set()
         complete = True
         for event in self.events.values():
+            if not event_counts(event.slug):
+                continue  # les rangs restent importés (colonnes de la grille), pas les cubeurs
             for metric in ["single", "average"]:
                 if metric == "average" and not event.has_avg:
                     continue

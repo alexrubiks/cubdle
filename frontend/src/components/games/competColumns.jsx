@@ -1,5 +1,5 @@
 import { ListCell, PeriodCell, RubikCell, NameCell } from '../ui/RubikCell';
-import { getDirection, EVENTS_ORDER, EVENT_LABEL } from '../../utils';
+import { getDirection, eventsShown, EVENT_LABEL } from '../../utils';
 import { getSkips } from '../../utils/localProgress';
 import { interleaveSkips, skippedTotal } from '../../utils/skips';
 import { HeaderCell } from '../ui/HeaderCell';
@@ -26,7 +26,7 @@ const separator = (key) => ({
   renderCell: () => null,
 });
 
-const eventColumns = EVENTS_ORDER.map(slug => ({
+const eventColumns = (day) => eventsShown('compet', day).map(slug => ({
   key: `event-${slug}`,
   width: '3rem',
   header: <EventHeaderCell slug={slug} label={EVENT_LABEL[slug]} />,
@@ -75,7 +75,8 @@ export function buildShareTextCompet(guesses) {
   ].join('\n');
 }
 
-export const competColumns = [
+/** Colonnes de « Devine la compétition » pour le défi du jour `day` (YYYY-MM-DD). */
+export const competColumns = (day) => [
   {
     key: 'nom',
     width: '12.5rem',
@@ -136,7 +137,7 @@ export const competColumns = [
     },
   },
   separator('sep-events'),
-  ...eventColumns,
+  ...eventColumns(day),
   separator('sep-orga'),
   {
     key: 'organisateurs',
@@ -180,5 +181,3 @@ export const competColumns = [
     },
   },
 ];
-
-export default competColumns;

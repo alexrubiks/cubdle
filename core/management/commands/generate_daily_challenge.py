@@ -5,7 +5,8 @@ import math
 import random
 import requests
 from bs4 import BeautifulSoup
-from core.cubeur_weight import daily_weights
+from core.cubeur_weight import daily_cubeurs, daily_weights
+from core.events import event_counts
 from core.models import DailyChallenge, Cubeur, Competition, CubeurRanking, Event, ChampionshipResult, NationalRecord
 
 CUTOFF = paris_today() - timedelta(days=50)
@@ -84,10 +85,10 @@ class Command(BaseCommand):
             ).count()
 
     def _generate(self, target_date):
-        cubeur = self._pick_cubeur()
+        cubeur = self._pick_cubeur(target_date)
         self._get_avatar_url(cubeur)
         competition = self._pick_competition()
-        ranking_cubeur, ranking_event, ranking_result_type = self._pick_ranking(cubeur)
+        ranking_cubeur, ranking_event, ranking_result_type = self._pick_ranking(cubeur, target_date)
         self._get_avatar_url(ranking_cubeur)
         podium_competition, podium_event = self._pick_podium()
         location_competition = self._pick_location_competition(competition)
@@ -187,11 +188,15 @@ class Command(BaseCommand):
         img = BeautifulSoup(response.text, "html.parser").find("img", class_="avatar")
         return img.get("src") if img else None
 
-    def _pick_cubeur(self):
+    def _pick_cubeur(self, target_date=None):
         recent = DailyChallenge.objects.filter(date__gte=CUTOFF).values_list('cubeur_id', flat=True)
-        cubeurs = list(Cubeur.objects.filter(is_active=True).exclude(id__in=recent))
-        if not cubeurs:
-            cubeurs = list(Cubeur.objects.filter(is_active=True))
+        eligible = daily_cubeurs(target_date)
+        # Replis pour toujours avoir un défi : tirés récemment, puis tous les actifs
+        cubeurs = (
+            list(eligible.exclude(id__in=recent))
+            or list(eligible)
+            or list(Cubeur.objects.filter(is_active=True))
+        )
         weights = daily_weights(cubeurs)
         return random.choices(cubeurs, weights=weights, k=1)[0]
     
@@ -203,7 +208,7 @@ class Command(BaseCommand):
         weights = [self._competition_weight(c) for c in competitions]
         return random.choices(competitions, weights=weights, k=1)[0]
 
-    def _pick_ranking(self, excluded_cubeur):
+    def _pick_ranking(self, excluded_cubeur, target_date):
         recent_pairs = set(
             DailyChallenge.objects.filter(
                 date__gte=paris_today() - timedelta(days=50)
@@ -227,12 +232,13 @@ class Command(BaseCommand):
             )
         )
 
-        all_rankings = list(
-            CubeurRanking.objects.filter(
+        all_rankings = [
+            r for r in CubeurRanking.objects.filter(
                 cubeur__is_active=True,
                 national_rank__lte=100
             ).select_related("cubeur", "event")
-        )
+            if event_counts(r.event.slug, target_date)
+        ]
 
         available = []
 

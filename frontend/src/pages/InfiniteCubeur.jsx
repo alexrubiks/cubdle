@@ -5,7 +5,7 @@ import { cubeurColumns } from '../components/games/cubeurColumns';
 const CONFIG = {
   game: 'cubeur',
   answerKey: 'cubeur_id',
-  columns: cubeurColumns.map((col) =>
+  columns: (day) => cubeurColumns(day).map((col) =>
     col.key === 'nom' ? { ...col, renderCell: (guess) => <EndlessNameCell guess={guess} /> } : col
   ),
   search: {

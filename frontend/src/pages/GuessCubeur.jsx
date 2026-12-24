@@ -2,7 +2,7 @@ import { useArchiveDate } from '../utils/archiveContext';
 import { useState, useEffect, useRef } from 'react';
 import SkipHint from '../components/ui/SkipHint';
 import { skippedTotal, HINT_INTERVAL as SKIP_INTERVAL } from '../utils/skips';
-import { isLaunched } from '../utils/dates';
+import { getParisToday, isLaunched } from '../utils/dates';
 import { Link } from 'react-router-dom';
 import { API_URLS, isHomonym } from '../utils';
 import WordleGrid from '../components/ui/WordleGrid';
@@ -47,6 +47,7 @@ function YesterdayCubeur() {
 
 function GuessCubeur() {
   const archiveDate = useArchiveDate();
+  const columns = cubeurColumns(archiveDate ?? getParisToday());
   const baseGuess = useUser().user?.base_guesses?.cubeur ?? null;
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
@@ -387,7 +388,7 @@ function GuessCubeur() {
         {/* ── GRILLE ── */}
         {guesses.length > 0 && (
           <div className="px-1 md:px-5">
-            <WordleGrid columns={cubeurColumns} guesses={guesses} />
+            <WordleGrid columns={columns} guesses={guesses} />
           </div>
         )}
 

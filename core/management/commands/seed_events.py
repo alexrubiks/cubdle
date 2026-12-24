@@ -6,6 +6,7 @@ EVENTS = [
     ("333mbf", "3x3x3 Multi-Blind", False),
     ("555bf", "5x5x5 Blindfolded", True),
     ("444bf", "4x4x4 Blindfolded", True),
+    ("fto", "Face Turning Octahedron", True),
     ("sq1", "Square-1", True),
     ("skewb", "Skewb", True),
     ("pyram", "Pyraminx", True),

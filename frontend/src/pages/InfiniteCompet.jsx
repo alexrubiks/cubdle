@@ -5,7 +5,7 @@ import { competColumns } from '../components/games/competColumns';
 const CONFIG = {
   game: 'compet',
   answerKey: 'competition_id',
-  columns: competColumns.map((col) =>
+  columns: (day) => competColumns(day).map((col) =>
     col.key === 'nom' ? { ...col, renderCell: (guess) => <EndlessNameCell guess={guess} width="w-[12.5rem]" /> } : col
   ),
   search: {

@@ -6,6 +6,7 @@ import HowToPlayModal from '../ui/HowToPlayModal';
 import {
   EndlessHeader, EndlessSearch, GameOver, GameTabs, Lives, Lobby, LoginScreen,
 } from './EndlessUI';
+import { getParisToday } from '../../utils/dates';
 import { usePreference } from '../../utils/preferences';
 import { isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndless } from '../../utils/endless';
 
@@ -98,7 +99,8 @@ function historyRows(history, { dim = true } = {}) {
 // ─── Page ───────────────────────────────────────────────────────────────────
 
 export default function EndlessGridGame({ config }) {
-  const { game, columns, labels } = config;
+  const { game, labels } = config;
+  const columns = config.columns(getParisToday());
   const logged = isLoggedIn();
   const [state, setState] = useState(null);       // jetons, record, partie en cours
   const [loadError, setLoadError] = useState(null);
