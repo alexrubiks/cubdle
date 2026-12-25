@@ -16,6 +16,12 @@ const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent)
 
 const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
+/** 'ios' | 'android' | 'desktop' : pour donner les bonnes étapes au joueur. */
+export function devicePlatform() {
+  if (isIOS()) return 'ios';
+  return /Android/.test(navigator.userAgent) ? 'android' : 'desktop';
+}
+
 /** 'ok' | 'install' (iPhone / iPad : ajouter d'abord à l'écran d'accueil) | 'unsupported' */
 export function notificationSupport() {
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'ok';
@@ -80,7 +86,7 @@ async function subscribeDevice(key) {
     } catch (error) {
       console.warn(`Inscription aux notifications : essai ${attempt} raté`, error);
       if (error.name !== 'AbortError' || attempt === 3) {
-        throw new Error('Les notifications ne sont pas disponibles sur cet appareil.', { cause: error });
+        throw new Error("L'activation n'a pas marché. Réessaie un peu plus tard ou avec un autre navigateur.", { cause: error });
       }
       await new Promise((resolve) => { setTimeout(resolve, 2000); });
       if (attempt === 2) await (await navigator.serviceWorker.getRegistration('/'))?.unregister();
@@ -91,10 +97,12 @@ async function subscribeDevice(key) {
 /** À appeler directement depuis un clic (exigé par Safari pour demander l'autorisation). */
 export async function enableNotifications(publicKey) {
   const permission = await Notification.requestPermission();
+  if (permission === 'denied') {
+    // `blocked` : l'interface affiche les étapes pour les autoriser (BlockedHelp)
+    throw Object.assign(new Error('Les notifications sont bloquées.'), { blocked: true });
+  }
   if (permission !== 'granted') {
-    throw new Error(permission === 'denied'
-      ? 'Notifications bloquées : autorise-les pour Cubdle dans les réglages de ton appareil ou de ton navigateur.'
-      : "L'autorisation n'a pas été donnée.");
+    throw new Error('Pour recevoir les notifications, choisis « Autoriser » quand ton navigateur te le demande.');
   }
   const subscription = await subscribeDevice(decodeKey(publicKey));
   await api(API_URLS.notificationsSubscribe, 'POST', subscription.toJSON());
