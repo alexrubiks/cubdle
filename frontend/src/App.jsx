@@ -19,6 +19,7 @@ import AuthCallback from './components/auth/AuthCallback';
 import AuthStatus from './components/ui/AuthStatus';
 import StreakBadge from './components/ui/StreakBadge';
 import { API_URLS } from './utils';
+import { disableNotifications } from './utils/notifications';
 import { resetProgress, syncProgress } from "./utils/localProgress";
 import { getParisToday, useParisToday } from './utils/dates';
 import Admin from './pages/Admin';
@@ -125,7 +126,13 @@ export default function App() {
     window.location.href = API_URLS.authWcaLogin;
   };
 
-  const logoutWCA = () => {
+  const logoutWCA = async () => {
+    // Avant d'effacer le token : cet appareil ne doit plus recevoir les notifications du compte
+    // (3 s au plus, pour que la déconnexion marche même sans réseau)
+    await Promise.race([
+      disableNotifications().catch(() => {}),
+      new Promise((resolve) => { setTimeout(resolve, 3000); }),
+    ]);
     localStorage.removeItem("access_token");
     resetProgress();
     setUser(null);

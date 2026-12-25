@@ -1,5 +1,5 @@
 from django.urls import path
-from core import views, endless_views, admin_api, profiles
+from core import views, endless_views, admin_api, notifications, profiles
 
 urlpatterns = [
     path("auth/me/", views.me),
@@ -10,6 +10,11 @@ urlpatterns = [
     path("auth/announcements/", views.mark_announcement_seen),
     path("auth/profile/", profiles.update_profile),
     path("players/<int:pk>/", profiles.player_profile),
+
+    path("notifications/", notifications.notification_settings),
+    path("notifications/subscribe/", notifications.subscribe),
+    path("notifications/unsubscribe/", notifications.unsubscribe),
+    path("notifications/test/", notifications.send_test),
 
     path('daily/', views.daily_challenge),
     path('yesterday/', views.yesterday_challenge),

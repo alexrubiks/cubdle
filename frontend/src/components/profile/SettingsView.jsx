@@ -7,6 +7,7 @@ import { usePreference } from '../../utils/preferences';
 import { useUser } from '../../utils/userContext';
 import { saveBaseGuesses } from '../../utils/baseGuesses';
 import BaseGuessPicker from '../ui/BaseGuessPicker';
+import NotificationsSection from './NotificationsSection';
 import { Choice, IconButton, Section, Separator } from './ui';
 
 function PseudoField({ user, onUpdatePseudo }) {
@@ -135,6 +136,8 @@ export default function SettingsView({ user, onBack, onClose, onLogin, onLogout,
 
       {user && (
         <>
+          <Separator />
+          <NotificationsSection />
           <Separator />
           <div className="flex flex-col gap-2.5 p-4">
             {user.is_admin && (

@@ -11,6 +11,10 @@ export const API_URLS = {
   authBaseGuesses: `${API_BASE}auth/base-guesses/`,
   authAnnouncements: `${API_BASE}auth/announcements/`,
   authProfile: `${API_BASE}auth/profile/`,
+  notifications: `${API_BASE}notifications/`,
+  notificationsSubscribe: `${API_BASE}notifications/subscribe/`,
+  notificationsUnsubscribe: `${API_BASE}notifications/unsubscribe/`,
+  notificationsTest: `${API_BASE}notifications/test/`,
   player: (id) => `${API_BASE}players/${id}/`,
 
   daily: `${API_BASE}daily/`,

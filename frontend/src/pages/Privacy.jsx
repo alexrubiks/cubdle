@@ -74,6 +74,15 @@ export default function Privacy() {
                 classements : pseudo, avatar, badges et statistiques de jeu.
                 Votre identifiant WCA n'y figure pas.
               </p>
+
+              <p className="mt-2">
+                Si vous activez les notifications, Cubdle enregistre
+                l'adresse d'envoi fournie par votre navigateur et vos
+                réglages. Les messages passent par le service de
+                notifications de votre navigateur (Apple, Google, Mozilla ou
+                Microsoft). L'adresse est supprimée quand vous désactivez les
+                notifications ou vous déconnectez.
+              </p>
             </section>
 
             <section>
@@ -171,7 +180,7 @@ export default function Privacy() {
             text-black/40
             text-center
           ">
-            Dernière mise à jour : juillet 2026
+            Dernière mise à jour : décembre 2026
           </div>
 
         </div>

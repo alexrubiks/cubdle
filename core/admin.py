@@ -7,6 +7,7 @@ from .models import (
     DailyChallenge,
     NationalRecord,
     EndlessPlayer, EndlessRun,
+    NotificationSettings,
 )
 
 @admin.register(User)
@@ -153,3 +154,10 @@ class EndlessRunAdmin(admin.ModelAdmin):
     list_filter = ("game", "status")
     search_fields = ("user__pseudo", "user__wca_id")
     raw_id_fields = ("target", "base")
+
+
+@admin.register(NotificationSettings)
+class NotificationSettingsAdmin(admin.ModelAdmin):
+    list_display = ("user", "daily_enabled", "daily_time", "daily_sent_on", "streak_enabled", "streak_time", "streak_sent_on")
+    search_fields = ("user__pseudo",)
+    autocomplete_fields = ("user",)

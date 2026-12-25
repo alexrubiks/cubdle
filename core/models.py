@@ -1,3 +1,5 @@
+from datetime import time
+
 from django.db import models
 
 class User(models.Model):
@@ -352,3 +354,35 @@ class EndlessRun(models.Model):
 
     def __str__(self):
         return f"{self.user} — {self.found_count} trouvé(s) ({self.status})"
+
+
+class PushSubscription(models.Model):
+    """Un appareil (navigateur) abonné aux notifications d'un joueur."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.CharField(max_length=1000, unique=True)  # adresse fournie par le navigateur
+    p256dh = models.CharField(max_length=200)                  # clés de chiffrement du navigateur
+    auth = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Appareil de {self.user}"
+
+
+class NotificationSettings(models.Model):
+    """Réglages des notifications d'un joueur, communs à ses appareils (heures de Paris)."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="notification_settings")
+    # Rappel du jour : s'il reste des jeux à faire
+    daily_enabled = models.BooleanField(default=True)
+    daily_time = models.TimeField(default=time(12, 0))
+    # Série en danger : si la série n'est pas encore validée
+    streak_enabled = models.BooleanField(default=True)
+    streak_time = models.TimeField(default=time(21, 0))
+    # Dernier jour (Paris) où chaque notification est partie : une fois par jour au plus
+    daily_sent_on = models.DateField(null=True, blank=True)
+    streak_sent_on = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name_plural = "notification settings"
+
+    def __str__(self):
+        return f"Notifications de {self.user}"

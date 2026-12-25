@@ -96,6 +96,11 @@ CUBDLE_ADMIN_WCA_IDS = [w.strip() for w in config('CUBDLE_ADMIN_WCA_IDS', defaul
 # Bêta-testeurs : accès anticipé aux nouveautés (mode infini) avant le lancement, sans être admin
 CUBDLE_BETA_WCA_IDS = [w.strip() for w in config('CUBDLE_BETA_WCA_IDS', default='').split(',') if w.strip()]
 
+# Notifications (Web Push). Clé à générer une seule fois : python manage.py generate_vapid_key
+# Vide = notifications désactivées. La changer oblige tous les joueurs à les réactiver.
+VAPID_PRIVATE_KEY = config('VAPID_PRIVATE_KEY', default='')
+VAPID_CONTACT = config('VAPID_CONTACT', default='mailto:wcalexrubiks@gmail.com')
+
 CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='http://localhost:5173').split(',')
 
 CORS_ALLOW_CREDENTIALS = True
