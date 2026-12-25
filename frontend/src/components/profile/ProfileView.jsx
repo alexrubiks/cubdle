@@ -117,9 +117,15 @@ export default function ProfileView({ profile, onClose, onCustomize, onSettings 
           ))}
         </div>
         <div className="mt-3 flex items-center justify-between font-body text-sm font-bold">
-          Classement général du jour
+          Journées gagnées au général
           <span className="font-title text-xl font-extrabold">{top1.days}</span>
         </div>
+        {top1.today_rank && (
+          <div className="mt-1 flex items-center justify-between font-body text-sm font-bold">
+            Place au général aujourd'hui
+            <span className="font-title text-xl font-extrabold">{top1.today_rank === 1 ? '1er' : `${top1.today_rank}e`}</span>
+          </div>
+        )}
       </Section>
 
       <Separator />

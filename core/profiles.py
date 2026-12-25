@@ -20,7 +20,7 @@ from core import endless
 from core.admin_api import is_perfect
 from core.dates import ARCHIVE_START, today as paris_today
 from core.leaderboards import (
-    GAME_SORT_ORDER, crowned_user_ids, effective_score, game_points, period_bounds, ranks_from_totals, streak_for_user,
+    general_leaderboard, GAME_SORT_ORDER, crowned_user_ids, effective_score, game_points, period_bounds, ranks_from_totals, streak_for_user,
 )
 from core.models import EndlessRun, Score, User
 
@@ -172,6 +172,12 @@ def victories_of(user):
     return everyone.get(user.id, {"games": {}, "days": 0, "weeks": 0})
 
 
+def today_rank(user):
+    """Place actuelle au classement général du jour (provisoire), ou None si le joueur n'y est pas encore."""
+    rows = general_leaderboard("day", paris_today())["rows"]
+    return next((row["rank"] for row in rows if row["user_id"] == user.id), None)
+
+
 def endless_progress(user):
     """
     Par mode infini : meilleur niveau (le même que dans les classements), palier gagné et prochain palier.
@@ -220,6 +226,7 @@ def serialize_profile(user, viewer_id=None):
             "games": {slug: victories["games"].get(slug, 0) for slug in GAME_SORT_ORDER},
             "total": sum(victories["games"].values()),
             "days": victories["days"],
+            "today_rank": today_rank(user),
         },
         "endless": endless_progress(user),
     }

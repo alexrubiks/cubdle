@@ -158,6 +158,20 @@ class ProfileTests(TestCase):
         self.assertEqual((data["since"], data["crowned"], data["is_me"]), (monday, True, False))
         self.assertNotIn("2008MART01", str(data))  # l'ID WCA reste privé
 
+    def test_rank_of_the_day_is_separate_from_days_won(self):
+        day = date(2026, 12, 8)
+        self.score(self.alice, "cubeur", 2, day)
+        self.score(self.bob, "cubeur", 4, day)
+
+        def top1(user):
+            data = APIClient().get(f"/api/players/{user.id}/").data["top1"]
+            return data["today_rank"], data["days"]
+
+        with at_paris(2026, 12, 8):  # journée en cours : un rang, pas encore de victoire
+            self.assertEqual((top1(self.alice), top1(self.bob)), ((1, 0), (2, 0)))
+        with at_paris(2026, 12, 9):  # terminée : la victoire est comptée, plus de rang tant qu'il n'a pas joué
+            self.assertEqual((top1(self.alice), top1(self.bob)), ((None, 1), (None, 0)))
+
     def test_empty_and_unknown_players(self):
         data = self.client_for(self.bob).get(f"/api/players/{self.bob.id}/").data
         self.assertEqual((data["since"], data["top1"]["total"], data["is_me"]), (None, 0, True))
