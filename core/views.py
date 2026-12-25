@@ -45,6 +45,7 @@ from .dates import (
 )
 from .leaderboards import GAME_SORT_ORDER, crowned_user_ids, effective_score, game_points, general_leaderboard, streak_for_user
 from .reconcile import reconcile_done
+from .profiles import cube_of, displayed_badges, player_card
 from .score_repair import ensure_scores, score_timing
 from .progress import (
     client_skipped,
@@ -79,8 +80,10 @@ def serialize_base_guesses(user):
 @api_view(["GET"])
 def me(request):
     return Response({
+        "user_id": request.user.id,
         "wca_id": request.user.wca_id,
         "pseudo": request.user.pseudo,
+        "avatar": cube_of(request.user),
         "is_supporter": request.user.is_supporter,
         "is_creator": request.user.is_creator,
         "endless_badges": request.user.endless_badges,
@@ -205,7 +208,7 @@ def update_base_guesses(request):
     return Response({"base_guesses": serialize_base_guesses(user)})
 
 
-ANNOUNCEMENTS = {"infinite_new_games"}  # mêmes clés que useAnnouncement (frontend)
+ANNOUNCEMENTS = {"infinite_new_games", "profile"}  # mêmes clés que utils/announcements.js (frontend)
 
 
 @api_view(["POST"])
@@ -1027,18 +1030,17 @@ def location_guesses(request):
     if getattr(request.user, "is_authenticated", False):
         progresses = progresses.exclude(user=request.user)
 
-    progresses = progresses.select_related('user').values_list('user__pseudo', 'user__is_supporter', 'user__is_creator', 'location_guess')
+    progresses = progresses.select_related('user')
 
     guesses = [
         {
-            "pseudo": pseudo,
-            "is_supporter": is_supporter,
-            "is_creator": is_creator,
-            "latitude": g["latitude"],
-            "longitude": g["longitude"],
+            "pseudo": p.user.pseudo,
+            "badges": displayed_badges(p.user),
+            "latitude": p.location_guess["latitude"],
+            "longitude": p.location_guess["longitude"],
         }
-        for pseudo, is_supporter, is_creator, g in progresses
-        if g.get("latitude") is not None and g.get("longitude") is not None
+        for p in progresses
+        if p.location_guess.get("latitude") is not None and p.location_guess.get("longitude") is not None
     ]
 
     return Response(guesses)
@@ -1414,10 +1416,7 @@ def daily_leaderboard(request):
 
     return Response([
         {
-            "pseudo": s.user.pseudo,
-            "is_supporter": s.user.is_supporter,
-            "is_creator": s.user.is_creator,
-            "endless_badges": s.user.endless_badges,
+            **player_card(s.user),
             "score": s.score,
             "is_late": s.is_late,
             "crowned": s.user_id in crowned,
@@ -1480,7 +1479,6 @@ def general_leaderboard_view(request):
     me = _current_user_id(request)
     crowned = crowned_user_ids(paris_today())  # couronne "fixe" : le tenant actuel, quelle que soit la date consultée
     for row in data["rows"]:
-        user_id = row.pop("user_id")
-        row["is_me"] = user_id == me
-        row["crowned"] = user_id in crowned
+        row["is_me"] = row["user_id"] == me
+        row["crowned"] = row["user_id"] in crowned
     return Response(data)

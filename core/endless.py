@@ -53,14 +53,12 @@ WINDOW_MAX = 40          # … et au-delà de 40 cubeurs, son début descend aus
 AGE_WINDOW_START = 20    # niveau 1 : les 20 plus récents
 AGE_WINDOW_STEP = 20     # 20 plus anciens de plus à chaque niveau
 
-# Badges : niveaux réussis dans une même partie pour chaque palier de BADGE_TIERS.
-# Podium et NR : pas de seuil pour l'arc-en-ciel, il faut tout trouver.
-# Attribués dès maintenant, mais pas encore affichés (SHOW_BADGES, frontend/src/utils/endless.js).
+# Badges : niveau à atteindre (pas à réussir) dans une partie pour chaque palier de BADGE_TIERS.
 BADGE_STEPS = {
     "cubeur": (30, 50, 100, 200),
-    "compet": (30, 50, 100, 200),
-    "podium": (30, 50, 100),
-    "nr": (50, 100, 200),
+    "compet": (25, 50, 75, 150),
+    "podium": (30, 50, 100, 200),
+    "nr": (50, 100, 200, 500),
 }
 # Du moins bon au meilleur. « rainbow » est un badge caché, aussi donné à qui trouve tout.
 BADGE_TIERS = ("bronze", "silver", "gold", "rainbow")
@@ -155,7 +153,7 @@ def award_badge(run):
     if run.status == EndlessRun.STATUS_COMPLETED:
         tier = "rainbow"
     else:
-        reached = sum(run.found_count >= step for step in BADGE_STEPS.get(run.game, ()))
+        reached = sum(run.level >= step for step in BADGE_STEPS.get(run.game, ()))
         if not reached:
             return None
         tier = BADGE_TIERS[reached - 1]
@@ -166,6 +164,33 @@ def award_badge(run):
     run.user.endless_badges = {**run.user.endless_badges, run.game: tier}
     run.user.save(update_fields=["endless_badges"])
     return tier
+
+
+def tier_rank(tier):
+    """Rang d'un palier (0 : pas de badge)."""
+    return BADGE_TIERS.index(tier) + 1 if tier else 0
+
+
+def badges_to_celebrate(user):
+    """
+    Badges gagnés dont le joueur n'a pas encore vu l'animation (gagnés avant qu'elle existe,
+    ou page fermée trop tôt) : un par jeu, au meilleur palier.
+    """
+    pending = [
+        (game, tier) for game in RULES
+        if tier_rank(tier := user.endless_badges.get(game)) > tier_rank(user.celebrated_badges.get(game))
+    ]
+    result = []
+    for game, tier in pending:
+        runs = counted(EndlessRun.objects.filter(user=user, game=game))
+        best = max(runs, key=lambda run: (run.status == EndlessRun.STATUS_COMPLETED, run.level), default=None)
+        result.append({
+            "game": game,
+            "tier": tier,
+            "level": best.level if best else BADGE_STEPS[game][tier_rank(tier) - 1],
+            "status": best.status if best else EndlessRun.STATUS_LOST,
+        })
+    return result
 
 
 def wrong_guess(run, key):

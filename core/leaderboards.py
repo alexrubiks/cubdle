@@ -91,6 +91,8 @@ def period_bounds(period, day):
 
 def general_leaderboard(period, day, game=None):
     """Somme des points sur la période ; tous les jeux, ou un seul si `game` est donné."""
+    from .profiles import player_card  # import local : pas de boucle d'imports
+
     start, end = period_bounds(period, day)
     start = max(start, ARCHIVE_START)  # rien avant le lancement de Cubdle
 
@@ -103,16 +105,10 @@ def general_leaderboard(period, day, game=None):
 
     # (jour, jeu) -> [(user_id, score)]
     groups = defaultdict(list)
-    pseudos = {}
-    supporters = {}
-    creators = {}
-    endless_badges = {}
+    players = {}
     for s in scores:
         groups[(s.date, s.game.slug)].append((s.user_id, effective_score(s.game.slug, s.score)))
-        pseudos[s.user_id] = s.user.pseudo
-        supporters[s.user_id] = s.user.is_supporter
-        creators[s.user_id] = s.user.is_creator
-        endless_badges[s.user_id] = s.user.endless_badges
+        players[s.user_id] = s.user
 
     totals = defaultdict(int)
     days_played = defaultdict(set)
@@ -130,11 +126,7 @@ def general_leaderboard(period, day, game=None):
     ranks = ranks_from_totals(totals)
     rows = [
         {
-            "user_id": user_id,
-            "pseudo": pseudos[user_id],
-            "is_supporter": supporters[user_id],
-            "is_creator": creators[user_id],
-            "endless_badges": endless_badges[user_id],
+            **player_card(players[user_id]),
             "rank": ranks[user_id],
             "points": totals[user_id],
             "days_played": len(days_played[user_id]),

@@ -42,28 +42,44 @@ export const fetchEndlessState = (game) => call(`${API_URLS.endless}?game=${game
 export const startEndlessRun = (game) => post(API_URLS.endlessStart, { game });
 /** `answer` : { cubeur_id }, { competition_id } ou { wca_id } selon le jeu. */
 export const guessEndless = (game, answer) => post(API_URLS.endlessGuess, { game, ...answer });
+
+// Animations déjà vues pendant cette visite, au cas où l'envoi au serveur tarde ou échoue
+const celebrated = new Set();
+export const isCelebrated = ({ game, tier }) => celebrated.has(`${game}:${tier}`);
+/** Animation du badge vue : ne plus la montrer, sur aucun appareil du joueur. */
+export function markCelebrated(game, tier) {
+  celebrated.add(`${game}:${tier}`);
+  post(API_URLS.endlessBadgeSeen, { game, tier }).catch(() => { /* remontrée à la prochaine visite */ });
+}
+
 export const fetchEndlessLeaderboard = (game) => call(`${API_URLS.endlessLeaderboard}?game=${game}`);
 
 export function plural(n, word, pluralWord = `${word}s`) {
   return `${n} ${n > 1 ? pluralWord : word}`;
 }
 
-/** Affichage des badges : le serveur les attribue déjà, passer à true pour les montrer partout. */
-export const SHOW_BADGES = false;
-
-/** Paliers de badges, du moins bon au meilleur (cf. BADGE_TIERS, core/endless.py). */
-export const BADGE_TIERS = ['bronze', 'silver', 'gold', 'rainbow'];
+/** Paliers de badges (cf. BADGE_TIERS, core/endless.py). */
 const BADGE_NAMES = { bronze: 'de bronze', silver: "d'argent", gold: "d'or", rainbow: 'arc-en-ciel' };
+export const TIER_NAMES = { bronze: 'Bronze', silver: 'Argent', gold: 'Or', rainbow: 'Arc-en-ciel' };
 
-/** Ex. « Bronze au mode infini NR ». */
+export const badgeTitle = (tier) => `Badge ${BADGE_NAMES[tier]} gagné\u00a0!`;
+
+/** Niveau à atteindre pour chaque badge (cf. BADGE_STEPS, core/endless.py). L'arc-en-ciel reste secret. */
+export const BADGE_LEVELS = {
+  cubeur: { bronze: 30, silver: 50, gold: 100 },
+  compet: { bronze: 25, silver: 50, gold: 75 },
+  podium: { bronze: 30, silver: 50, gold: 100 },
+  nr: { bronze: 50, silver: 100, gold: 200 },
+};
+
+/** Ex. « Mode infini NR : niveau 50 atteint ». */
 export function badgeLabel(game, tier) {
-  const name = { bronze: 'Bronze', silver: 'Argent', gold: 'Or', rainbow: 'Arc-en-ciel' }[tier];
-  return `${name} au mode infini ${endlessGame(game).label}`;
+  const level = BADGE_LEVELS[game][tier];
+  return `Mode infini ${endlessGame(game).label} : ${level ? `niveau ${level} atteint` : 'badge secret !'}`;
 }
 
-/** Bandeau du niveau : en cours, réussi, ou réussi avec un nouveau badge. */
-export function levelTitle(level, success, badge) {
-  if (SHOW_BADGES && badge) return `Badge ${BADGE_NAMES[badge]} gagné !`;
+/** Bandeau du niveau : en cours ou réussi. */
+export function levelTitle(level, success) {
   return success ? `Niveau ${level} réussi !` : `Niveau ${level}`;
 }
 

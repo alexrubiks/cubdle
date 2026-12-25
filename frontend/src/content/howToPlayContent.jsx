@@ -1,11 +1,11 @@
-import { SHOW_BADGES } from '../utils/endless';
 import { Crown } from 'lucide-react';
-/** Paliers des badges du mode infini (mêmes seuils que BADGE_STEPS, core/endless.py ; l'arc-en-ciel reste secret). */
-function badgeRules(bronze, silver, gold) {
-  if (!SHOW_BADGES) return null;
+import { BADGE_LEVELS } from '../utils/endless';
+/** Paliers des badges du mode infini (l'arc-en-ciel reste secret). */
+function badgeRules(game) {
+  const { bronze, silver, gold } = BADGE_LEVELS[game];
   return (
     <>
-      ∞ Réussis <strong>{bronze}</strong>, <strong>{silver}</strong> puis <strong>{gold} niveaux</strong> dans une partie pour gagner le badge de <strong>bronze</strong>, d'<strong>argent</strong> puis d'<strong>or</strong>.
+      ∞ Atteins le <strong>niveau {bronze}</strong>, <strong>{silver}</strong> puis <strong>{gold}</strong> dans une partie pour gagner le badge de <strong>bronze</strong>, d'<strong>argent</strong> puis d'<strong>or</strong>.
       <br /><br />
     </>
   );
@@ -59,10 +59,10 @@ export const HOW_TO_PLAY_CONTENT = {
         <br /><br />
         💡 Après <strong>3 erreurs</strong> sur un même cubeur, la première lettre de son nom est dévoilée, puis une de plus toutes les 3 erreurs.
         <br /><br />
-        {badgeRules(30, 50, 100)}
+        {badgeRules('cubeur')}
         🪙 Tu as <strong>3 jetons de partie</strong> : lancer une partie en coûte un, et tu en regagnes un <strong>toutes les heures</strong>. Une seule partie à la fois par jeu : en relancer une termine celle en cours.
         <br /><br />
-        🏆 Le classement retient ta <strong>meilleure partie</strong> : le niveau le plus haut ; à égalité, le premier à l'avoir atteint. Le mode infini est réservé aux joueurs connectés.
+        🏆 Le classement retient ta <strong>meilleure partie</strong> : le niveau le plus haut&nbsp;; à égalité, le premier à l'avoir atteint. Le mode infini est réservé aux joueurs connectés.
       </>
     ),
   },
@@ -81,10 +81,10 @@ export const HOW_TO_PLAY_CONTENT = {
         <br /><br />
         💡 Après <strong>3 erreurs</strong> sur une même compétition, la première lettre de son nom est dévoilée, puis une de plus toutes les 3 erreurs.
         <br /><br />
-        {badgeRules(30, 50, 100)}
+        {badgeRules('compet')}
         🪙 Tu as <strong>3 jetons de partie</strong> : lancer une partie en coûte un, et tu en regagnes un <strong>toutes les heures</strong>. Une seule partie à la fois par jeu : en relancer une termine celle en cours.
         <br /><br />
-        🏆 Le classement retient ta <strong>meilleure partie</strong> : le niveau le plus haut ; à égalité, le premier à l'avoir atteint. Le mode infini est réservé aux joueurs connectés.
+        🏆 Le classement retient ta <strong>meilleure partie</strong> : le niveau le plus haut&nbsp;; à égalité, le premier à l'avoir atteint. Le mode infini est réservé aux joueurs connectés.
       </>
     ),
   },
@@ -103,7 +103,7 @@ export const HOW_TO_PLAY_CONTENT = {
         <br /><br />
         📚 Un podium ne tombe <strong>jamais deux fois</strong> dans une partie.
         <br /><br />
-        {badgeRules(30, 50, 100)}
+        {badgeRules('podium')}
         🪙 Tu as <strong>3 jetons</strong> rien que pour ce jeu, et tu en regagnes un <strong>toutes les heures</strong>. Le classement retient ta <strong>meilleure partie</strong>.
       </>
     ),
@@ -123,7 +123,7 @@ export const HOW_TO_PLAY_CONTENT = {
         <br /><br />
         📚 Un record ne tombe <strong>jamais deux fois</strong> dans une partie.
         <br /><br />
-        {badgeRules(50, 100, 200)}
+        {badgeRules('nr')}
         🪙 Tu as <strong>3 jetons</strong> rien que pour ce jeu, et tu en regagnes un <strong>toutes les heures</strong>. Le classement retient ta <strong>meilleure partie</strong>.
       </>
     ),

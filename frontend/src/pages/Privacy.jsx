@@ -68,6 +68,12 @@ export default function Privacy() {
                 peuvent être utilisées, notamment votre identifiant WCA et
                 votre nom d'utilisateur.
               </p>
+
+              <p className="mt-2">
+                Un compte connecté a un profil visible par tous depuis les
+                classements : pseudo, avatar, badges et statistiques de jeu.
+                Votre identifiant WCA n'y figure pas.
+              </p>
             </section>
 
             <section>

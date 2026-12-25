@@ -4,12 +4,12 @@ import { Heart, Infinity as InfinityIcon, Trophy, RotateCcw, Play, LogIn, ArrowL
 import { API_URLS, isHomonym } from '../../utils';
 import EndlessNews from './EndlessNews';
 import CubdleLogo from '../ui/CubdleLogo';
-import EndlessBadge from '../ui/EndlessBadge';
+import LaurelBadge from '../profile/LaurelBadge';
 import EndlessBoard from '../ui/EndlessBoard';
 import TokenStack, { Coins } from '../ui/TokenStack';
 import { ShareBlock } from '../ui/VictoryCard';
 import { useCountdown } from '../../utils/useCountdown';
-import { ENDLESS_GAMES, SHOW_BADGES, buildEndlessShareText } from '../../utils/endless';
+import { ENDLESS_GAMES, buildEndlessShareText } from '../../utils/endless';
 
 /* Éléments communs aux modes infinis de tous les jeux. */
 
@@ -280,9 +280,9 @@ export function GameOver({ run, labels, children, previousBest, state, starting,
 
         <div className="flex flex-row items-center justify-center gap-5">
           <div className="flex flex-col items-center gap-4">
-            {completed ? SHOW_BADGES && (
+            {completed ? (
               <span className="flex items-center gap-2 font-body text-sm text-black/70">
-                <EndlessBadge badges={{ [run.game]: 'rainbow' }} size={32} />
+                <LaurelBadge game={run.game} tier="rainbow" className="h-12 w-12" />
                 Badge arc-en-ciel gagné, à vie
               </span>
             ) : (

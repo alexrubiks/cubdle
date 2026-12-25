@@ -315,5 +315,5 @@ class EndlessApiTests(TestCase):
         # Niveau, puis date : les erreurs ne comptent plus, pas d'ex æquo
         self.assertEqual([(x["rank"], x["pseudo"], x["found_count"]) for x in rows],
                          [(1, "Bob", 5), (2, "Carol", 5), (3, "Alice", 5)])
-        self.assertTrue(rows[0]["is_supporter"])
+        self.assertEqual([b["key"] for b in rows[0]["badges"]], ["supporter"])
         self.assertTrue(rows[2]["is_me"])

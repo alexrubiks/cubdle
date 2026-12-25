@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import UserBadge from './UserBadge';
+import PlayerName from './PlayerName';
+import { useUser } from '../../utils/userContext';
 import { fetchEndlessLeaderboard, isLoggedIn } from '../../utils/endless';
 
 /** Classement d'un mode infini : la meilleure partie de chaque joueur. (key={game} pour changer de jeu) */
@@ -7,6 +8,7 @@ export default function EndlessBoard({ game = 'cubeur', limit = null, compact = 
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
   const logged = isLoggedIn();
+  const { openProfile, profileVersion } = useUser();
 
   useEffect(() => {
     if (!logged) return;
@@ -17,7 +19,7 @@ export default function EndlessBoard({ game = 'cubeur', limit = null, compact = 
       else setError(data?.error ?? 'Classement indisponible.');
     });
     return () => { cancelled = true; };
-  }, [logged, game]);
+  }, [logged, game, profileVersion]);
 
   const message = (text) => (
     <p className="font-body text-sm text-black/50 text-center py-4">{text}</p>
@@ -38,7 +40,9 @@ export default function EndlessBoard({ game = 'cubeur', limit = null, compact = 
       {shown.map((row) => (
         <div
           key={row.user_id ?? row.pseudo}
+          onClick={() => openProfile(row.user_id)}
           className={`
+            cursor-pointer transition-colors hover:bg-cubdle-yellow/30
             flex items-center justify-between gap-3 rounded-lg font-body text-base
             ${compact ? "px-3 py-1.5 mb-1.5" : "px-4 py-2 mb-2 max-[425px]:px-3"}
             ${row.is_me ? "bg-cubdle-yellow/50 ring-2 ring-inset ring-black" : "bg-black/5"}
@@ -46,12 +50,7 @@ export default function EndlessBoard({ game = 'cubeur', limit = null, compact = 
         >
           <div className="flex items-center gap-3 max-[425px]:gap-2 min-w-0">
             <span className="font-title font-extrabold w-6 text-center shrink-0 max-[425px]:text-xs">{row.rank}</span>
-            <div className="flex flex-col min-w-0">
-              <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
-                <UserBadge creator={row.is_creator} supporter={row.is_supporter} endless={row.endless_badges} />
-                <span className="truncate leading-tight pt-px">{row.pseudo}</span>
-              </span>
-            </div>
+            <PlayerName player={row} />
           </div>
           <span className="shrink-0 font-title font-extrabold text-base max-[425px]:text-sm">
             <span className="font-body text-xs font-bold text-black/50">Niv. </span>{row.level}

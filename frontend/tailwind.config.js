@@ -3,7 +3,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        title: ['"Sora"', 'sans-serif'],
+        title: ['"Arimo"', 'Arial', 'sans-serif'],
         body: ['"Plus Jakarta Sans"', 'sans-serif'],
       },
       colors: {

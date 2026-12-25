@@ -64,9 +64,28 @@ body {
 }
 .endless-shake { animation: endless-shake 420ms ease-in-out; }
 
+/* ── Badge gagné (BadgeCelebration) : arrivée avec rebond, reflet, rayons et confettis ── */
+@keyframes badge-reveal {
+  0%   { transform: scale(0) rotate(-25deg); }
+  55%  { transform: scale(1.18) rotate(6deg); }
+  75%  { transform: scale(0.94) rotate(-2deg); }
+  100% { transform: none; }
+}
+.badge-reveal { animation: badge-reveal 800ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes badge-shine { 0% { transform: translate(-40px, -40px); } 100% { transform: none; } }
+.badge-reveal .badge-shine { animation: badge-shine 900ms 700ms ease-out both; }
+@keyframes badge-rays { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.badge-rays { animation: badge-rays 24s linear infinite; mask-image: radial-gradient(closest-side, #000 35%, transparent 95%); }
+@keyframes badge-confetti {
+  0%   { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+  70%  { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 5rem)) rotate(var(--turn)); opacity: 0; }
+}
+.badge-confetti { opacity: 0; animation: badge-confetti 1700ms cubic-bezier(0.15, 0.7, 0.4, 1); }
+
 @media (prefers-reduced-motion: reduce) {
   .endless-fade-out { transition: none; }
-  .endless-pop, .endless-shake { animation: none; }
+  .endless-pop, .endless-shake, .badge-reveal, .badge-reveal .badge-shine, .badge-rays, .badge-confetti { animation: none; }
 }
 
 /* ── Grilles (Cubeur, Compétition, Mode infini) : plus larges que le bloc central ──

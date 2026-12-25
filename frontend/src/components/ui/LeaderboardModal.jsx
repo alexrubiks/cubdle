@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { X, Trophy, Lock, Crown, ChevronLeft, ChevronRight, History, Coins, Infinity as InfinityIcon } from 'lucide-react';
+import { X, Trophy, Lock, ChevronLeft, ChevronRight, History, Coins, Infinity as InfinityIcon } from 'lucide-react';
 import { API_URLS } from '../../utils';
 import { isLaunched, getParisToday, addDays, formatDateFr, ARCHIVE_START } from '../../utils/dates';
 import { loadProgress } from '../../utils/localProgress';
-import UserBadge from './UserBadge';
+import PlayerName from './PlayerName';
 import EndlessBoard from './EndlessBoard';
-import { ENDLESS_GAMES, SHOW_BADGES } from '../../utils/endless';
+import { ENDLESS_GAMES } from '../../utils/endless';
 import { useArchiveDate } from '../../utils/archiveContext';
+import { useUser } from '../../utils/userContext';
 
 /*
  * Classements : par jeu (avec rang et points) et général (jour / semaine / mois).
@@ -238,48 +239,19 @@ function TabButton({ active, onClick, children, locked }) {
   );
 }
 
-/** 👑 Gagnant de la semaine dernière : clic = petit texte d'explication. */
-function CrownBadge() {
-  const [open, setOpen] = useState(false);
-  const timer = useRef(null);
-  return (
-    <span className="relative shrink-0">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen(true);
-          clearTimeout(timer.current);
-          timer.current = setTimeout(() => setOpen(false), 2000);
-        }}
-        aria-label="Gagnant de la semaine dernière"
-        title="Gagnant de la semaine dernière"
-        className="block leading-none transition-transform hover:scale-110"
-      >
-        {/* Icône (pas d'emoji) : même rendu sur tous les appareils, même style que le cœur */}
-        <Crown size={22} strokeWidth={2.5} className="text-black fill-cubdle-yellow max-[425px]:h-[18px] max-[425px]:w-[18px]" />
-      </button>
-      {open && (
-        <span className="absolute left-[calc(100%+6px)] top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-lg bg-black px-2 py-1 font-body text-[0.6875rem] font-bold text-white">
-          Gagnant de la semaine dernière
-        </span>
-      )}
-    </span>
-  );
-}
-
 /**
  * Ligne de classement. subFull : le contenu sous le pseudo (pastilles du Général) passe
  * sur une 2e ligne qui prend toute la largeur, sous le pseudo ET sous les points.
  */
-function Row({ rank, pseudo, right, sub, subFull = false, isMe, faded, crowned, supporter, creator, endless }) {
-  const hasBadge = crowned || creator || supporter || (SHOW_BADGES && Object.keys(endless ?? {}).length > 0);
+function Row({ player, rank, right, sub, subFull = false, isMe, faded, crowned }) {
+  const { openProfile } = useUser();
   return (
     <div
+      onClick={() => openProfile(player.user_id)}
       className={`
         grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 max-[425px]:gap-x-2
         px-4 py-2 mb-2 max-[425px]:px-3
-        rounded-lg font-body text-base
+        cursor-pointer rounded-lg font-body text-base transition-colors hover:bg-cubdle-yellow/30
         ${isMe ? "bg-cubdle-yellow/50 ring-2 ring-inset ring-black" : "bg-black/5"}
         ${faded ? "opacity-45" : ""}
       `}
@@ -287,22 +259,9 @@ function Row({ rank, pseudo, right, sub, subFull = false, isMe, faded, crowned, 
       <span className={`font-title font-extrabold w-6 text-center max-[425px]:text-xs ${subFull && sub ? "row-span-2" : ""}`}>
         {rank ?? "–"}
       </span>
-      <div className="flex flex-col min-w-0">
-        <span className="flex items-center gap-1 min-w-0 font-bold max-[425px]:text-xs">
-          {/* Badges collés entre eux, un seul espace avant le pseudo */}
-          {hasBadge && (
-            <span className="inline-flex items-center shrink-0">
-              {crowned && <CrownBadge />}
-              <UserBadge creator={creator} supporter={supporter} endless={endless} />
-            </span>
-          )}
-          {/* leading-tight : truncate coupe tout ce qui dépasse, y compris le bas des g, j, p, y */}
-          <span className="truncate leading-tight pt-px">{pseudo}</span>
-        </span>
-        {sub && !subFull && (typeof sub === "string"
-          ? <span className="text-xs text-black/50 truncate max-[425px]:text-[0.625rem]">{sub}</span>
-          : sub)}
-      </div>
+      <PlayerName player={player} crowned={crowned}>
+        {sub && !subFull && <span className="text-xs text-black/50 truncate max-[425px]:text-[0.625rem]">{sub}</span>}
+      </PlayerName>
       <div className="shrink-0 text-right">{right}</div>
       {sub && subFull && <div className="col-start-2 col-span-2 min-w-0">{sub}</div>}
     </div>
@@ -311,6 +270,7 @@ function Row({ rank, pseudo, right, sub, subFull = false, isMe, faded, crowned, 
 
 export default function LeaderboardModal({ onClose, initialGame = GENERAL, initialEndless = 'cubeur' }) {
   const today = getParisToday();
+  const { profileVersion } = useUser();
   // Ouvert depuis un jeu en archive : on affiche directement le jour du défi
   const archiveDate = useArchiveDate();
   // Date de référence : jour affiché, ou un jour de la semaine / du mois affiché
@@ -393,7 +353,7 @@ export default function LeaderboardModal({ onClose, initialGame = GENERAL, initi
       .finally(() => setLoading(false));
 
     return () => controller.abort();
-  }, [tab, date, period, showLate, locked, today, isDayGame, infini]);
+  }, [tab, date, period, showLate, locked, today, isDayGame, infini, profileVersion]);
 
   // On n'affiche que des données correspondant à l'onglet et à la période courants
   const json = data?.key === `${tab}|${period}` ? data.json : null;
@@ -476,7 +436,7 @@ export default function LeaderboardModal({ onClose, initialGame = GENERAL, initi
               ))}
             </div>
             <p className="text-center font-body text-xs text-black/60">
-              Meilleure partie de chaque joueur : le niveau le plus haut ; à égalité, le premier à l'avoir atteint.
+              Meilleure partie de chaque joueur : le niveau le plus haut&nbsp;; à égalité, le premier à l'avoir atteint.
             </p>
           </div>
         ) : (
@@ -593,12 +553,9 @@ export default function LeaderboardModal({ onClose, initialGame = GENERAL, initi
               <Row
                 key={row.user_id ?? row.pseudo}
                 rank={row.rank}
-                pseudo={row.pseudo}
+                player={row}
                 isMe={row.is_me}
                 crowned={row.crowned}
-                supporter={row.is_supporter}
-                creator={row.is_creator}
-                endless={row.endless_badges}
                 subFull={period === "day"}
                 sub={
                   period === "day"
@@ -641,12 +598,9 @@ export default function LeaderboardModal({ onClose, initialGame = GENERAL, initi
                 <Row
                   key={index}
                   rank={entry.is_late ? null : entry.rank}
-                  pseudo={entry.pseudo}
+                  player={entry}
                   isMe={entry.is_me}
                   crowned={entry.crowned}
-                  supporter={entry.is_supporter}
-                  creator={entry.is_creator}
-                  endless={entry.endless_badges}
                   faded={entry.is_late}
                   right={
                     <div className="flex flex-col items-end">

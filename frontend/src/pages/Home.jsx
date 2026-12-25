@@ -2,6 +2,7 @@ import { useState } from 'react';
 import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
+import ProfileNews from '../components/profile/ProfileNews';
 import MenuButton from '../components/ui/MenuButton';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import { Link } from 'react-router-dom';
@@ -111,6 +112,8 @@ export default function Home() {
           onHowToPlay={() => setShowHowToPlay(true)}
           withExtras={isLaunched()}
         />
+
+        <ProfileNews />
 
         {showLeaderboard && (
           <LeaderboardModal onClose={() => setShowLeaderboard(false)} />

@@ -8,7 +8,7 @@ import { BASE_GUESS_TIP_MIN_DAYS } from '../../utils/baseGuesses';
  * de guess de base pour ce jeu. La croix la cache pour de bon (Cubeur et Compétition).
  */
 export default function BaseGuessTip({ game }) {
-  const { user, openAccount } = useUser();
+  const { user, openSettings } = useUser();
   const [dismissed, setDismissed] = usePreference('baseGuessTipDismissed');
 
   if (dismissed || !user?.base_guesses) return null;
@@ -19,7 +19,7 @@ export default function BaseGuessTip({ game }) {
     <div className="w-full md:w-1/2 flex items-start justify-center gap-2 font-body text-xs text-white/80">
       <span className="text-center">
         Astuce : tu peux{' '}
-        <button type="button" onClick={openAccount} className="font-bold text-cubdle-yellow underline underline-offset-2 hover:opacity-80">
+        <button type="button" onClick={openSettings} className="font-bold text-cubdle-yellow underline underline-offset-2 hover:opacity-80">
           régler un guess de base
         </button>{' '}
         pour ne plus le retaper.

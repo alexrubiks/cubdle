@@ -10,6 +10,8 @@ export const API_URLS = {
   authUpdatePseudo: `${API_BASE}auth/update-pseudo/`,
   authBaseGuesses: `${API_BASE}auth/base-guesses/`,
   authAnnouncements: `${API_BASE}auth/announcements/`,
+  authProfile: `${API_BASE}auth/profile/`,
+  player: (id) => `${API_BASE}players/${id}/`,
 
   daily: `${API_BASE}daily/`,
   yesterday: `${API_BASE}yesterday/`,
@@ -34,6 +36,7 @@ export const API_URLS = {
   endless: `${API_BASE}endless/`,
   endlessStart: `${API_BASE}endless/start/`,
   endlessGuess: `${API_BASE}endless/guess/`,
+  endlessBadgeSeen: `${API_BASE}endless/badge-seen/`,
   endlessLeaderboard: `${API_BASE}endless/leaderboard/`,
 
   // Page /admin (404 pour les non-admins)

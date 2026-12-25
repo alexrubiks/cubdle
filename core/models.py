@@ -5,7 +5,7 @@ class User(models.Model):
     pseudo = models.CharField(max_length=30)
     # Badge ❤️ « A soutenu Cubdle » : coché à la main dans l'admin
     is_supporter = models.BooleanField(default=False)
-    # Badge mini cube « Créateur de Cubdle » (remplace le cœur à l'affichage)
+    # Créateur de Cubdle : badge mini cube, et seul à pouvoir porter le dégradé royal (cf. core/profiles.py)
     is_creator = models.BooleanField(default=False)
     # Guess de base (Préférences du compte) : proposé en un clic avant le 1er essai
     base_cubeur = models.ForeignKey("Cubeur", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -18,8 +18,15 @@ class User(models.Model):
     streak_best_before = models.PositiveIntegerField(default=0)
     # Badges des modes infinis, gardés à vie : {jeu: palier} (cf. core.endless.award_badge)
     endless_badges = models.JSONField(default=dict, blank=True)
+    # Dernier palier dont l'animation a été vue, par jeu (cf. core.endless.badges_to_celebrate)
+    celebrated_badges = models.JSONField(default=dict, blank=True)
     # Annonces déjà vues (clés de core.views.ANNOUNCEMENTS), pour ne les montrer qu'une fois par joueur
     seen_announcements = models.JSONField(default=list, blank=True)
+    # Personnalisation du profil (cf. core/profiles.py). Vide = choix par défaut.
+    avatar = models.JSONField(null=True, blank=True)        # cube : 9 couleurs, ligne par ligne
+    banner_color = models.CharField(max_length=20, blank=True, default="")
+    banner_pattern = models.CharField(max_length=20, blank=True, default="")
+    shown_badges = models.JSONField(null=True, blank=True)  # clés des badges devant le pseudo (2 max)
 
     # Compatibilité avec request.user.is_authenticated (DRF / progress.py)
     is_authenticated = True

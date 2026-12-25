@@ -6,6 +6,7 @@ import HowToPlayModal from '../ui/HowToPlayModal';
 import {
   EndlessHeader, EndlessSearch, GameOver, GameTabs, Lives, Lobby, LoginScreen,
 } from './EndlessUI';
+import BadgeCelebration, { BadgeCatchUp } from './BadgeCelebration';
 import { getParisToday } from '../../utils/dates';
 import { usePreference } from '../../utils/preferences';
 import { isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndless } from '../../utils/endless';
@@ -110,7 +111,8 @@ export default function EndlessGridGame({ config }) {
   const [previousBest, setPreviousBest] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [levelUp, setLevelUp] = useState(null);    // { row, lives, badge, fading } pendant l'enchaînement
+  const [levelUp, setLevelUp] = useState(null);    // { row, lives, fading } pendant l'enchaînement
+  const [badge, setBadge] = useState(null);        // { tier, run, next } badge gagné, à fêter
   const [flipLevel, setFlipLevel] = useState(null);
   const [lostAt, setLostAt] = useState(0);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -238,16 +240,21 @@ export default function EndlessGridGame({ config }) {
     }
 
     // Réponse trouvée : ligne verte + bandeau, les autres lignes s'effacent, puis niveau suivant
-    setLevelUp({ lives: data.lives, badge: data.new_badge, row: { ...data.guess, isFound: true }, fading: false });
+    setLevelUp({ lives: data.lives, row: { ...data.guess, isFound: true }, fading: false });
     timers.current.push(setTimeout(() => setLevelUp((l) => l && { ...l, fading: true }), FADE_AT));
-    timers.current.push(setTimeout(() => {
+    const next = () => {
       setLevelUp(null);
       setRun(data.run);
       if (data.run.status !== 'active') endRun(data.run);
       else {
         setFlipLevel(data.run.level);  // le recadrage se fait à l'affichage du niveau (effet plus haut)
       }
-    }, NEXT_LEVEL_AT));
+    };
+    // Nouveau badge : on le fête d'abord, la partie reprend à « Continuer »
+    timers.current.push(setTimeout(
+      data.new_badge ? () => setBadge({ tier: data.new_badge, run: data.run, next }) : next,
+      NEXT_LEVEL_AT,
+    ));
   };
 
   const endRun = (finished) => {
@@ -359,7 +366,7 @@ export default function EndlessGridGame({ config }) {
           >
             <div className={`flex min-w-0 flex-col ${compact ? '' : 'md:items-center'}`}>
               <span className="font-title text-lg font-extrabold leading-tight max-[425px]:text-base">
-                {levelTitle(run.level, Boolean(levelUp), levelUp?.badge)}
+                {levelTitle(run.level, Boolean(levelUp))}
               </span>
               {!levelUp && run.hint && (
                 <span className="font-body text-xs text-black/60">
@@ -419,6 +426,10 @@ export default function EndlessGridGame({ config }) {
         />
       </div>
 
+      {screen === 'lobby' && <BadgeCatchUp badges={state?.badges_to_celebrate} />}
+      {badge && (
+        <BadgeCelebration game={game} tier={badge.tier} run={badge.run} onClose={() => { setBadge(null); badge.next(); }} />
+      )}
       {showLeaderboard && <LeaderboardModal initialGame="infini" initialEndless={game} onClose={() => setShowLeaderboard(false)} />}
       {showHowToPlay && <HowToPlayModal gameKey={config.howTo} onClose={() => setShowHowToPlay(false)} />}
     </div>

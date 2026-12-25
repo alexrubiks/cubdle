@@ -5,7 +5,8 @@ import HowToPlayModal from '../ui/HowToPlayModal';
 import {
   EndlessHeader, EndlessSearch, GameOver, GameTabs, Lives, Lobby, LoginScreen,
 } from './EndlessUI';
-import { SHOW_BADGES, isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndless } from '../../utils/endless';
+import BadgeCelebration, { BadgeCatchUp } from './BadgeCelebration';
+import { isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndless } from '../../utils/endless';
 
 /*
  * Mode infini des jeux « question » (NR, Podium) : du plus récent au plus ancien, sans starter.
@@ -39,7 +40,8 @@ export default function EndlessQuizGame({ config }) {
   const [previousBest, setPreviousBest] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [won, setWon] = useState(null);           // { finished, lives, badge } pendant l'enchaînement
+  const [won, setWon] = useState(null);           // { finished, lives } pendant l'enchaînement
+  const [badge, setBadge] = useState(null);       // { tier, run, next } badge gagné, à fêter
   const [lostAt, setLostAt] = useState(0);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
@@ -110,8 +112,13 @@ export default function EndlessQuizGame({ config }) {
         showRun(data.run);
         return;
       }
-      setWon({ finished: data.finished, lives: data.lives, badge: data.new_badge });
-      timer.current = setTimeout(() => { setWon(null); showRun(data.run); }, SHOW_BADGES && data.new_badge ? 2 * NEXT_LEVEL_AT : NEXT_LEVEL_AT);
+      setWon({ finished: data.finished, lives: data.lives });
+      const next = () => { setWon(null); showRun(data.run); };
+      // Nouveau badge : on le fête d'abord, la partie reprend à « Continuer »
+      timer.current = setTimeout(
+        data.new_badge ? () => setBadge({ tier: data.new_badge, run: data.run, next }) : next,
+        NEXT_LEVEL_AT,
+      );
     } catch {
       setError('Impossible de joindre le serveur, réessaie.');
     } finally {
@@ -159,7 +166,7 @@ export default function EndlessQuizGame({ config }) {
       <div className="flex w-full flex-col items-center gap-3">
         <div className={`flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border-4 border-black px-4 py-2 transition-colors duration-300 ${won ? 'bg-cubdle-green' : 'bg-[#FDFBD4]'}`}>
           <span className="font-title text-lg font-extrabold leading-tight max-[425px]:text-base">
-            {levelTitle(run.level, Boolean(won), won?.badge)}
+            {levelTitle(run.level, Boolean(won))}
           </span>
           <Lives lives={won ? won.lives : run.lives} max={run.max_lives} lostAt={lostAt} />
         </div>
@@ -202,6 +209,10 @@ export default function EndlessQuizGame({ config }) {
         />
       </div>
 
+      {screen === 'lobby' && <BadgeCatchUp badges={state?.badges_to_celebrate} />}
+      {badge && (
+        <BadgeCelebration game={game} tier={badge.tier} run={badge.run} onClose={() => { setBadge(null); badge.next(); }} />
+      )}
       {showLeaderboard && <LeaderboardModal initialGame="infini" initialEndless={game} onClose={() => setShowLeaderboard(false)} />}
       {showHowToPlay && <HowToPlayModal gameKey={config.howTo} onClose={() => setShowHowToPlay(false)} />}
     </div>

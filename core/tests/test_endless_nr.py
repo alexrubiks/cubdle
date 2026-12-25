@@ -134,13 +134,13 @@ class EndlessNRTests(TestCase):
             data = self.guess(self.right()).data
             if data["new_badge"]:
                 badges[n] = data["new_badge"]
-        self.assertEqual(badges, {3: "bronze", 5: "silver", 10: "gold", 60: "rainbow"})
+        self.assertEqual(badges, {2: "bronze", 4: "silver", 9: "gold", 60: "rainbow"})
         run = data["run"]
         self.assertEqual((run["status"], run["found_count"], run["level"]), ("completed", 60, 60))
         self.assertEqual(len(set(EndlessRun.objects.get(id=run["id"]).targets)), 60)
         self.assertEqual(self.client.get("/api/auth/me/").data["endless_badges"], {"nr": "rainbow"})
         rows = self.client.get("/api/endless/leaderboard/?game=nr").data
-        self.assertEqual((rows[0]["level"], rows[0]["endless_badges"]), (60, {"nr": "rainbow"}))
+        self.assertEqual((rows[0]["level"], rows[0]["badges"][0]["tier"]), (60, "rainbow"))
         # une partie moins bonne ne fait pas redescendre le badge
         self.start()
         for _ in range(5):

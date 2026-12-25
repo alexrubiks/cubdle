@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { User, Info, Coffee } from "lucide-react";
+import PlayerCube from "../profile/PlayerCube";
 
-export default function Footer({ onAccount, onAbout }) {
+export default function Footer({ avatar, onAccount, onAbout }) {
   return (
     <footer className="w-full max-w-md mx-auto mb-4 flex flex-col items-center gap-4 z-20">
 
@@ -11,9 +12,9 @@ export default function Footer({ onAccount, onAbout }) {
         <button
           onClick={onAccount}
           className="w-12 h-12 rounded-full border-4 border-black bg-white flex items-center justify-center hover:scale-105 transition-transform"
-          aria-label="Mon compte"
+          aria-label="Mon profil"
         >
-          <User size={22} strokeWidth={3}/>
+          {avatar ? <PlayerCube cube={avatar} size="1.625rem" /> : <User size={22} strokeWidth={3}/>}
         </button>
 
         <button

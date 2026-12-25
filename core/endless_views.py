@@ -8,6 +8,7 @@ Chaque jeu a ses jetons, sa partie en cours, son record et son classement.
 GET  endless/              état : jetons, record perso, partie en cours
 POST endless/start/        dépense un jeton et lance une partie (termine celle en cours)
 POST endless/guess/        {cubeur_id}, {competition_id} ou {wca_id} selon le jeu
+POST endless/badge-seen/   {tier} animation de badge vue
 GET  endless/leaderboard/  meilleure partie de chaque joueur
 """
 from functools import wraps
@@ -21,6 +22,7 @@ from core import endless, endless_grid, endless_nr, endless_podium
 from core.admin_api import has_early_access
 from core.dates import is_launched
 from core.models import EndlessRun
+from core.profiles import player_card
 
 # Chaque module fournit : start(run), repair(run), guess(run, data) et serialize(run)
 ENGINES = {
@@ -109,7 +111,22 @@ def endless_state(request, game):
         **_tokens_payload(player),
         "best": {"found_count": best.found_count, "errors_total": best.errors_total, "level": best.level} if best else None,
         "run": serialize_run(active) if active else None,
+        "badges_to_celebrate": endless.badges_to_celebrate(request.user),
     })
+
+
+@api_view(["POST"])
+@endless_endpoint
+def endless_badge_seen(request, game):
+    """Animation d'un badge vue : {game, tier}. Elle ne sera plus montrée, sur aucun appareil."""
+    user = request.user
+    tier = request.data.get("tier")
+    if tier not in endless.BADGE_TIERS or endless.tier_rank(tier) > endless.tier_rank(user.endless_badges.get(game)):
+        return Response({"error": "Badge inconnu."}, status=400)
+    if endless.tier_rank(tier) > endless.tier_rank(user.celebrated_badges.get(game)):
+        user.celebrated_badges = {**user.celebrated_badges, game: tier}
+        user.save(update_fields=["celebrated_badges"])
+    return Response({"celebrated_badges": user.celebrated_badges})
 
 
 @api_view(["POST"])
@@ -184,11 +201,7 @@ def endless_leaderboard(request, game):
     for rank, run in enumerate(ordered, start=1):
         rows.append({
             "rank": rank,
-            "user_id": run.user_id,
-            "pseudo": run.user.pseudo,
-            "is_supporter": run.user.is_supporter,
-            "is_creator": run.user.is_creator,
-            "endless_badges": run.user.endless_badges,
+            **player_card(run.user),
             "found_count": run.found_count,
             "level": run.level,
             "errors_total": run.errors_total,

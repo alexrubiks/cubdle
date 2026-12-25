@@ -12,6 +12,8 @@ export const PREF_DEFAULTS = {
   infiniteGridPosition: 'bottom',
   // Annonce des nouveaux jeux du mode infini déjà vue (cf. utils/announcements.js)
   infiniteNewGamesSeen: false,
+  // Annonce du profil et des badges déjà vue
+  profileNewsSeen: false,
   // Astuce « guess de base » fermée par la croix (Cubeur et Compétition)
   baseGuessTipDismissed: false,
 };

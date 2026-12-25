@@ -14,7 +14,7 @@ import Privacy from './pages/Privacy';
 import Legal from './pages/Legal';
 import Footer from './components/ui/Footer';
 import AboutModal from './components/ui/AboutModal';
-import AccountModal from './components/ui/AccountModal';
+import ProfileModal from './components/profile/ProfileModal';
 import AuthCallback from './components/auth/AuthCallback';
 import AuthStatus from './components/ui/AuthStatus';
 import StreakBadge from './components/ui/StreakBadge';
@@ -36,7 +36,9 @@ import { isLaunched } from './utils/dates';
 
 export default function App() {
   const [showAbout, setShowAbout] = useState(false);
-  const [showAccount, setShowAccount] = useState(false);
+  // Modale de profil ouverte : { userId (null : pas connecté), view }
+  const [profile, setProfile] = useState(null);
+  const [profileVersion, setProfileVersion] = useState(0);
 
   const [user, setUser] = useState(null);
 
@@ -47,9 +49,12 @@ export default function App() {
 
   const userContext = useMemo(() => ({
     user,
-    openAccount: () => setShowAccount(true),
+    openSettings: () => setProfile({ userId: user?.user_id ?? null, view: 'settings' }),
+    openProfile: (userId) => userId && setProfile({ userId, view: 'profile' }),
+    profileVersion,
     setBaseGuesses: (baseGuesses) => setUser((u) => (u ? { ...u, base_guesses: baseGuesses } : u)),
-  }), [user]);
+  }), [user, profileVersion]);
+  const openMyProfile = () => setProfile({ userId: user?.user_id ?? null, view: 'profile' });
 
   const today = useParisToday();
   useVersionCheck();
@@ -92,7 +97,7 @@ export default function App() {
 
     const decoded = decodeJWT(token);
     if (decoded) {
-      setUser({ wca_id: decoded.wca_id, pseudo: decoded.pseudo });
+      setUser({ user_id: decoded.user_id, wca_id: decoded.wca_id, pseudo: decoded.pseudo });
     }
 
     fetch(API_URLS.authMe, {
@@ -128,14 +133,14 @@ export default function App() {
   };
 
   useEffect(() => {
-    const modalOpen = showAbout || showAccount;
+    const modalOpen = showAbout || profile !== null;
 
     document.body.style.overflow = modalOpen ? "hidden" : "";
 
     return () => {
       document.body.style.overflow = "";
     };
-  }, [showAbout, showAccount]);
+  }, [showAbout, profile]);
 
   // Mode infini : ouvert à tous au lancement, aux admins avant (accès anticipé).
   // Avant le lancement, on attend /auth/me (qui dit si on est admin) avant de rediriger.
@@ -156,7 +161,7 @@ export default function App() {
         <div className="w-full flex items-center justify-between px-4 pt-4 z-50">
           {/* 🔥 Série : en haut à gauche de l'accueil (maj de décembre) */}
           <div>{location.pathname === '/' && isLaunched(today) && <StreakBadge key={today} />}</div>
-          <AuthStatus user={user} onAccount={() => setShowAccount(true)} />
+          <AuthStatus user={user} onAccount={openMyProfile} />
         </div>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -189,8 +194,9 @@ export default function App() {
       </div>
 
       <Footer
+        avatar={user?.avatar}
         onAbout={() => setShowAbout(true)}
-        onAccount={() => setShowAccount(true)}
+        onAccount={openMyProfile}
       />
 
       {showAbout && (
@@ -199,9 +205,16 @@ export default function App() {
         />
       )}
 
-      {showAccount && (
-        <AccountModal
-          onClose={() => setShowAccount(false)}
+      {profile && (
+        <ProfileModal
+          key={profile.userId}
+          userId={profile.userId}
+          initialView={profile.view}
+          onClose={() => setProfile(null)}
+          onProfileSaved={({ avatar }) => {
+            setUser((u) => ({ ...u, avatar }));
+            setProfileVersion((v) => v + 1);
+          }}
           user={user}
           onLogin={loginWCA}
           onLogout={logoutWCA}

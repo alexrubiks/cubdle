@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { isLaunched } from '../utils/dates';
 import { MapContainer, TileLayer, Marker, Polyline, useMapEvents } from 'react-leaflet';
-import { Eye, EyeOff, Heart } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import L from 'leaflet';
 import { API_URLS, formatDistance } from '../utils';
 import CubdleLogo from '../components/ui/CubdleLogo';
-import { MiniCube } from '../components/ui/CreatorBadge';
+import PlayerBadges from '../components/profile/PlayerBadges';
 import VictoryCard from '../components/ui/VictoryCard';
 import GameNavCard from '../components/ui/GameNavCard';
 import ActionButtons from '../components/ui/ActionButtons';
@@ -126,8 +126,7 @@ function LocationMap({
             click: (e) => {
               onOtherGuessClick({
                 pseudo: g.pseudo,
-                supporter: g.is_supporter,
-                creator: g.is_creator,
+                badges: g.badges,
                 x: e.originalEvent.clientX,
                 y: e.originalEvent.clientY,
               });
@@ -240,9 +239,7 @@ function GuessLocation() {
           }}
         >
           <span className="inline-flex items-center gap-1">
-            {popup.creator
-              ? <span role="img" aria-label="Créateur de Cubdle" className="inline-flex"><MiniCube size={12} /></span>
-              : popup.supporter && <Heart size={12} strokeWidth={2.5} className="text-white fill-cubdle-red" aria-label="A soutenu Cubdle" />}
+            <PlayerBadges badges={popup.badges} className="h-5 w-5" interactive={false} />
             {popup.pseudo}
           </span>
         </div>

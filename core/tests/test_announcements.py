@@ -27,5 +27,6 @@ class AnnouncementTests(TestCase):
         self.assertEqual(computer.get("/api/auth/me/").data["seen_announcements"], ["infinite_new_games"])
 
     def test_refused(self):
+        self.assertEqual(self.device().post(URL, {"key": "profile"}, format="json").status_code, 200)
         self.assertEqual(self.device().post(URL, {"key": "x"}, format="json").status_code, 400)
         self.assertEqual(APIClient().post(URL, {"key": "infinite_new_games"}, format="json").status_code, 401)
