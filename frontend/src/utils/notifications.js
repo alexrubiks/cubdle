@@ -64,6 +64,30 @@ export async function loadNotifications() {
   return { publicKey, settings, enabled };
 }
 
+/**
+ * Inscription auprès du service push du navigateur. Elle échoue parfois au premier essai
+ * (AbortError, surtout sur Android) : on réessaie deux fois, la dernière avec un service worker neuf.
+ */
+async function subscribeDevice(key) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await navigator.serviceWorker.register('/sw.js');
+      const { pushManager } = await navigator.serviceWorker.ready;
+      const existing = await pushManager.getSubscription();
+      if (existing && sameKey(existing, key)) return existing;
+      await existing?.unsubscribe();
+      return await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    } catch (error) {
+      console.warn(`Inscription aux notifications : essai ${attempt} raté`, error);
+      if (error.name !== 'AbortError' || attempt === 3) {
+        throw new Error('Les notifications ne sont pas disponibles sur cet appareil.', { cause: error });
+      }
+      await new Promise((resolve) => { setTimeout(resolve, 2000); });
+      if (attempt === 2) await (await navigator.serviceWorker.getRegistration('/'))?.unregister();
+    }
+  }
+}
+
 /** À appeler directement depuis un clic (exigé par Safari pour demander l'autorisation). */
 export async function enableNotifications(publicKey) {
   const permission = await Notification.requestPermission();
@@ -72,15 +96,7 @@ export async function enableNotifications(publicKey) {
       ? 'Notifications bloquées : autorise-les pour Cubdle dans les réglages de ton appareil ou de ton navigateur.'
       : "L'autorisation n'a pas été donnée.");
   }
-  await navigator.serviceWorker.register('/sw.js');
-  const { pushManager } = await navigator.serviceWorker.ready;
-  const key = decodeKey(publicKey);
-  let subscription = await pushManager.getSubscription();
-  if (subscription && !sameKey(subscription, key)) {
-    await subscription.unsubscribe();
-    subscription = null;
-  }
-  subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const subscription = await subscribeDevice(decodeKey(publicKey));
   await api(API_URLS.notificationsSubscribe, 'POST', subscription.toJSON());
 }
 

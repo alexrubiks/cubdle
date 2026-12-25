@@ -42,6 +42,7 @@ export default function NotificationsSection() {
   const support = notificationSupport();
   const [state, setState] = useState(null); // { publicKey, settings, enabled }
   const [busy, setBusy] = useState(false);
+  const [enabling, setEnabling] = useState(false);
   const [message, setMessage] = useState(null); // { text, error }
 
   useEffect(() => {
@@ -68,10 +69,11 @@ export default function NotificationsSection() {
 
   const toggle = (enabled) => {
     if (busy || enabled === state.enabled) return;
+    setEnabling(enabled); // peut prendre quelques secondes (plusieurs essais)
     run(async () => {
       await (enabled ? enableNotifications(state.publicKey) : disableNotifications());
       setState((s) => ({ ...s, enabled }));
-    });
+    }).finally(() => setEnabling(false));
   };
 
   // Affiché tout de suite, remis comme avant si l'enregistrement échoue
@@ -107,6 +109,7 @@ export default function NotificationsSection() {
         <div>
           <p className="mb-2 font-body text-sm">Sur cet appareil</p>
           <Choice value={state.enabled} options={ON_OFF} onChange={toggle} />
+          {enabling && <p role="status" className="mt-2 font-body text-xs">Activation en cours...</p>}
         </div>
         {state.enabled && (
           <>
