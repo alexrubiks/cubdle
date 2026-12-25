@@ -116,8 +116,16 @@ def compute_stats(period, day):
             "abandoned": abandoned[slug],
         })
 
-    runs = counted(EndlessRun.objects.filter(started_at__date__gte=start, started_at__date__lte=end))
-    best = runs.filter(game=endless.DEFAULT_GAME).aggregate(best=Max("found_count"))["best"]  # Cubeur
+    runs = list(counted(EndlessRun.objects.filter(started_at__date__gte=start, started_at__date__lte=end)))
+    per_endless_game = []
+    for game in endless.RULES:
+        game_runs = [run for run in runs if run.game == game]
+        per_endless_game.append({
+            "game": game,
+            "runs": len(game_runs),
+            "players": len({run.user_id for run in game_runs}),
+            "best_level": max((run.level for run in game_runs), default=None),
+        })
 
     seen_announcements = list(User.objects.values_list("seen_announcements", flat=True))
     return {
@@ -129,9 +137,8 @@ def compute_stats(period, day):
             "games_completed": len(on_time),
             "late_games": len(scores) - len(on_time),
             "new_players": len(new_players),
-            "endless_runs": runs.count(),
-            "endless_players": runs.values("user_id").distinct().count(),
-            "endless_best_level": best + 1 if best is not None else None,
+            "endless_runs": len(runs),
+            "endless_players": len({run.user_id for run in runs}),
         },
         # depuis le début, quelle que soit la période affichée
         "announcement_seen": sum("infinite_new_games" in seen for seen in seen_announcements),
@@ -141,6 +148,7 @@ def compute_stats(period, day):
             Q(avatar__isnull=False) | ~Q(banner_color="") | ~Q(banner_pattern="") | Q(shown_badges__isnull=False)
         ).count(),
         "per_game": per_game,
+        "per_endless_game": per_endless_game,
         "series": daily_series(end),
     }
 

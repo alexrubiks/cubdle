@@ -84,6 +84,20 @@ class AdminApiTests(TestCase):
         data = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data
         self.assertEqual(data["profile_news_seen"], User.objects.count())
 
+    def test_endless_stats_per_game(self):
+        for user, game, found, status, day in (
+            (self.alice, "cubeur", 6, "lost", 2), (self.alice, "cubeur", 9, "lost", 2), (self.bob, "cubeur", 0, "active", 2),
+            (self.bob, "nr", 40, "completed", 2), (self.bob, "podium", 5, "lost", 1),
+        ):
+            run = EndlessRun.objects.create(user=user, game=game, status=status, lives=0, found_count=found)
+            EndlessRun.objects.filter(id=run.id).update(started_at=datetime(2026, 12, day, 12, tzinfo=dt_timezone.utc))
+        with at_paris(2026, 12, 3):
+            data = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data
+        self.assertEqual((data["totals"]["endless_runs"], data["totals"]["endless_players"]), (4, 2))
+        self.assertEqual([(g["game"], g["runs"], g["players"], g["best_level"]) for g in data["per_endless_game"]], [
+            ("cubeur", 3, 2, 10), ("compet", 0, 0, None), ("podium", 0, 0, None), ("nr", 1, 1, 40),
+        ])
+
     def test_customized_profiles(self):
         def count():
             return self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data["profiles_customized"]

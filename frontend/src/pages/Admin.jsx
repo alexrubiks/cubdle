@@ -180,7 +180,7 @@ function StatsTab({ onNotFound }) {
             <Tile
               label="Mode infini"
               value={t.endless_runs}
-              sub={t.endless_runs ? `${t.endless_players} joueur${t.endless_players > 1 ? 's' : ''}${t.endless_best_level === null ? '' : ` · record Cubeur niv. ${t.endless_best_level}`}` : null}
+              sub={t.endless_runs ? `${t.endless_players} joueur${t.endless_players > 1 ? 's' : ''}` : null}
             />
           </div>
         )}
@@ -226,6 +226,35 @@ function StatsTab({ onNotFound }) {
                 </tbody>
               </table>
             </div>
+          </div>
+
+          <div className={CARD}>
+            <h2 className="mb-3 font-title font-extrabold uppercase">Mode infini</h2>
+            <table className="w-full font-body text-sm">
+              <thead>
+                <tr className="text-left text-[0.6875rem] uppercase tracking-wide text-black/50">
+                  <th className="py-1 pr-2">Jeu</th>
+                  <th className="px-2 text-right">Parties</th>
+                  <th className="px-2 text-right">Joueurs</th>
+                  <th className="pl-2 text-right" title="Meilleur niveau des parties commencées dans la période">Record</th>
+                </tr>
+              </thead>
+              <tbody>
+                {current.per_endless_game?.map((g) => (
+                  <tr key={g.game} className="border-t border-black/10">
+                    <td className="py-1.5 pr-2">
+                      <span className="inline-flex items-center gap-2 font-bold">
+                        <span className={`h-3 w-3 rounded-sm border border-black ${GAMES.find((x) => x.slug === g.game)?.color ?? 'bg-white'}`} />
+                        {GAME_LABELS[g.game]}
+                      </span>
+                    </td>
+                    <td className="px-2 text-right tabular-nums">{g.runs}</td>
+                    <td className="px-2 text-right tabular-nums">{g.players}</td>
+                    <td className="pl-2 text-right tabular-nums">{g.best_level === null ? '—' : `niv. ${g.best_level}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           <div className={CARD}>
