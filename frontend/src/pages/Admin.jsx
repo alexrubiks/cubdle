@@ -57,6 +57,17 @@ function Tile({ label, value, sub }) {
   );
 }
 
+/** Nombre de joueurs connectés qui ont vu une annonce, depuis le début. */
+function SeenLine({ label, count, children }) {
+  if (count === undefined) return null;
+  const s = count > 1 ? 's' : '';
+  return (
+    <p className="text-center font-body text-xs text-black/60">
+      {label} : vue par <strong>{count}</strong> joueur{s} connecté{s} au total{children}
+    </p>
+  );
+}
+
 /** Joueurs actifs par jour (30 derniers jours) : barres fines, info-bulle au survol. */
 function PlayersChart({ series }) {
   const [hover, setHover] = useState(null);
@@ -169,15 +180,14 @@ function StatsTab({ onNotFound }) {
             <Tile
               label="Mode infini"
               value={t.endless_runs}
-              sub={t.endless_runs ? `${t.endless_players} joueur${t.endless_players > 1 ? 's' : ''} · record Cubeur niv. ${t.endless_best_level}` : null}
+              sub={t.endless_runs ? `${t.endless_players} joueur${t.endless_players > 1 ? 's' : ''}${t.endless_best_level === null ? '' : ` · record Cubeur niv. ${t.endless_best_level}`}` : null}
             />
           </div>
         )}
-        {current?.announcement_seen !== undefined && (
-          <p className="text-center font-body text-xs text-black/60">
-            Annonce des nouveaux modes infinis : vue par <strong>{current.announcement_seen}</strong> joueur{current.announcement_seen > 1 ? 's' : ''} connecté{current.announcement_seen > 1 ? 's' : ''} au total
-          </p>
-        )}
+        <SeenLine label="Annonce des nouveaux modes infinis" count={current?.announcement_seen} />
+        <SeenLine label="Annonce du profil et des badges" count={current?.profile_news_seen}>
+          {' · '}<strong>{current?.profiles_customized}</strong> profil{current?.profiles_customized > 1 ? 's' : ''} personnalisé{current?.profiles_customized > 1 ? 's' : ''}
+        </SeenLine>
       </div>
 
       {current && (

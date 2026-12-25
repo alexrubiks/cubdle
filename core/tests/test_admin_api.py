@@ -79,7 +79,20 @@ class AdminApiTests(TestCase):
         User.objects.filter(id=self.bob.id).update(seen_announcements=["infinite_new_games"])
         for period in ("day", "month"):
             data = self.client_for(self.admin).get(f"/api/admin/stats/?period={period}&date=2026-12-02").data
-            self.assertEqual(data["announcement_seen"], 1)
+            self.assertEqual((data["announcement_seen"], data["profile_news_seen"]), (1, 0))
+        User.objects.update(seen_announcements=["infinite_new_games", "profile"])
+        data = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data
+        self.assertEqual(data["profile_news_seen"], User.objects.count())
+
+    def test_customized_profiles(self):
+        def count():
+            return self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data["profiles_customized"]
+
+        self.assertEqual(count(), 0)
+        User.objects.filter(id=self.bob.id).update(banner_color="rose", shown_badges=[])
+        self.assertEqual(count(), 1)
+        User.objects.filter(id=self.admin.id).update(avatar=["rose"] * 9)
+        self.assertEqual(count(), 2)
 
     def test_nothing_before_launch(self):
         with at_paris(2026, 12, 3):

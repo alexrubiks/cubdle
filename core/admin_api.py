@@ -11,7 +11,7 @@ from datetime import timedelta
 from functools import wraps
 
 from django.conf import settings
-from django.db.models import Count, Max, Min
+from django.db.models import Count, Max, Min, Q
 from django.http import Http404
 from django.utils import timezone
 from rest_framework.decorators import api_view
@@ -119,6 +119,7 @@ def compute_stats(period, day):
     runs = counted(EndlessRun.objects.filter(started_at__date__gte=start, started_at__date__lte=end))
     best = runs.filter(game=endless.DEFAULT_GAME).aggregate(best=Max("found_count"))["best"]  # Cubeur
 
+    seen_announcements = list(User.objects.values_list("seen_announcements", flat=True))
     return {
         "period": period,
         "start": start,
@@ -133,9 +134,12 @@ def compute_stats(period, day):
             "endless_best_level": best + 1 if best is not None else None,
         },
         # depuis le début, quelle que soit la période affichée
-        "announcement_seen": sum(
-            "infinite_new_games" in seen for seen in User.objects.values_list("seen_announcements", flat=True)
-        ),
+        "announcement_seen": sum("infinite_new_games" in seen for seen in seen_announcements),
+        "profile_news_seen": sum("profile" in seen for seen in seen_announcements),
+        # joueurs ayant enregistré au moins un choix : cube, bannière ou badges affichés
+        "profiles_customized": User.objects.filter(
+            Q(avatar__isnull=False) | ~Q(banner_color="") | ~Q(banner_pattern="") | Q(shown_badges__isnull=False)
+        ).count(),
         "per_game": per_game,
         "series": daily_series(end),
     }
