@@ -1,13 +1,13 @@
-import { useState } from 'react';
 import { CalendarDays, Crown, Flame, Pencil, SlidersHorizontal, Star, X } from 'lucide-react';
 import Banner from './Banner';
-import PlayerBadges, { BadgeIcon } from './PlayerBadges';
+import BadgeCollection from '../badges/BadgeCollection';
+import PlayerBadges from './PlayerBadges';
 import LaurelBadge from './LaurelBadge';
 import PlayerCube from './PlayerCube';
 import { IconButton, Section, Separator } from './ui';
 import { GAMES } from '../../utils/games';
 import { TIER_NAMES, endlessGame } from '../../utils/endless';
-import { labelOf, shortLabelOf } from '../../utils/profile';
+import { labelOf } from '../../utils/profile';
 import { formatDateFr } from '../../utils/dates';
 
 const STATS = [
@@ -31,34 +31,6 @@ function NextTier({ tier, level, best }) {
       </div>
       <div className="mt-0.5 font-body text-[0.6875rem] leading-tight">{TIER_NAMES[tier]} : {best}/{level}</div>
     </div>
-  );
-}
-
-/** Tous les badges du joueur : toucher un badge affiche son explication dessous. */
-function BadgeGrid({ badges }) {
-  const [openKey, setOpenKey] = useState(null);
-  const open = badges.find((b) => b.key === openKey);
-  return (
-    <>
-      <div className="grid grid-cols-4 gap-x-2 gap-y-2 pt-1.5">
-        {badges.map((b) => (
-          <button
-            key={b.key}
-            type="button"
-            title={labelOf(b)}
-            aria-expanded={b.key === openKey}
-            onClick={() => setOpenKey(b.key === openKey ? null : b.key)}
-            className={`flex flex-col items-center gap-1.5 rounded-xl py-1.5 transition-colors ${b.key === openKey ? 'bg-black/10' : ''}`}
-          >
-            <BadgeIcon badge={b} className="h-14 w-14" />
-            <span className="font-body text-xs">{shortLabelOf(b)}</span>
-          </button>
-        ))}
-      </div>
-      <p role="status" className="mt-2 min-h-5 text-center font-body text-sm font-bold">
-        {open ? labelOf(open) : <span className="font-normal text-black/60">Touche un badge pour savoir d'où il vient.</span>}
-      </p>
-    </>
   );
 }
 
@@ -131,32 +103,25 @@ export default function ProfileView({ profile, onClose, onCustomize, onSettings 
       </Section>
 
       <Separator />
-      <div className="md:grid md:grid-cols-2">
-        <Section title="Mode infini">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 max-[360px]:gap-x-2">
-            {profile.endless.map(({ game, level, tier, next }) => (
-              <div key={game} className="flex items-center gap-2 max-[360px]:gap-1.5" title={tier ? labelOf({ type: 'endless', game, tier }) : undefined}>
-                <LaurelBadge game={game} tier={tier} className="h-10 w-10 max-[360px]:h-8 max-[360px]:w-8" />
-                <div className="min-w-0 flex-1">
-                  <div className="font-body text-[0.8125rem] font-bold">{game === 'compet' ? 'Compétition' : endlessGame(game).label}</div>
-                  <div className="font-title text-lg font-extrabold leading-tight">{level ? `Niv. ${level}` : '–'}</div>
-                  {profile.is_me && next && <NextTier {...next} best={level ?? 0} />}
-                </div>
+      <Section title="Mode infini">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-3.5 max-[360px]:gap-x-2">
+          {profile.endless.map(({ game, level, tier, next }) => (
+            <div key={game} className="flex items-center gap-2 max-[360px]:gap-1.5" title={tier ? labelOf({ type: 'endless', game, tier }) : undefined}>
+              <LaurelBadge game={game} tier={tier} className="h-10 w-10 max-[360px]:h-8 max-[360px]:w-8" />
+              <div className="min-w-0 flex-1">
+                <div className="font-body text-[0.8125rem] font-bold">{game === 'compet' ? 'Compétition' : endlessGame(game).label}</div>
+                <div className="font-title text-lg font-extrabold leading-tight">{level ? `Niv. ${level}` : '–'}</div>
+                {profile.is_me && next && <NextTier {...next} best={level ?? 0} />}
               </div>
-            ))}
-          </div>
-        </Section>
+            </div>
+          ))}
+        </div>
+      </Section>
 
-        <div className="md:hidden"><Separator /></div>
-        <Section title="Badges" right={<Count n={profile.owned_badges.length} one="gagné" many="gagnés" />}>
-          {profile.owned_badges.length > 0 ? (
-            <BadgeGrid badges={profile.owned_badges} />
-          ) : (
-            <p className="font-body text-sm text-black/60">Pas encore de badge : ils se gagnent en mode infini.</p>
-          )}
-        </Section>
-      </div>
-
+      <Separator />
+      <Section title="Badges" right={<Count n={profile.owned_badges.length} one="gagné" many="gagnés" />}>
+        <BadgeCollection profile={profile} />
+      </Section>
     </>
   );
 }

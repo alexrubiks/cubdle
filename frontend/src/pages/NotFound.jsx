@@ -1,16 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import CubdleLogo from '../components/ui/CubdleLogo';
+import { EASTER_404_KEY, claim404 } from '../utils/badges';
 
 /*
  * Page 404… et easter egg.
  * Une grille 3×3 toute rouge avec « 4 0 4 » sur la ligne du milieu.
  * Rien ne dit que c'est un jeu : cliquer une case la retourne avec ses voisines
  * (principe du « Lights Out »). But : tout passer au vert.
- * Le résultat est gardé dans le navigateur pour de futurs succès.
+ * Le résultat est gardé dans le navigateur, et donne un badge secret aux joueurs connectés.
  */
-
-export const EASTER_404_KEY = 'cubdle_easter_404';
 
 const SIZE = 3;
 const START = Array(SIZE * SIZE).fill(false); // false = rouge, true = vert
@@ -75,7 +74,10 @@ export default function NotFound() {
     setFlips((f) => f.map((v, k) => (touched.includes(k) ? v + 1 : v)));
     const count = moves + 1;
     setMoves(count);
-    if (next.every(Boolean)) saveResult(count);
+    if (next.every(Boolean)) {
+      saveResult(count);
+      claim404();
+    }
   }
 
   function replay() {

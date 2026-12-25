@@ -7,6 +7,7 @@ import { useUser } from './userContext';
 const ANNOUNCEMENTS = {
   infinite_new_games: 'infiniteNewGamesSeen',
   profile: 'profileNewsSeen',
+  badges: 'badgesNewsSeen',
 };
 
 const sent = new Set(); // une seule fois par visite, même si plusieurs composants utilisent le hook
@@ -52,3 +53,5 @@ function useAnnouncement(key) {
 export const useNewGamesAnnouncement = () => useAnnouncement('infinite_new_games');
 /** Profil et nouveaux badges : modale de l'accueil. */
 export const useProfileAnnouncement = () => useAnnouncement('profile');
+/** Badges de collection : modale de l'accueil. */
+export const useBadgesAnnouncement = () => useAnnouncement('badges');

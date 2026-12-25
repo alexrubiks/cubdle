@@ -1,3 +1,4 @@
+import { announceNewBadges } from './badges';
 import { API_URLS } from "../utils";
 import { getParisToday } from "./dates";
 import { mergeSkipLists } from "./skips";
@@ -389,7 +390,11 @@ async function postScore(game, score, date) {
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
     body: JSON.stringify({ game, score, date }),
   });
-  if (res.ok) return "ok";
+  if (res.ok) {
+    // Badges gagnés grâce à ce score : l'animation s'affiche (components/badges/NewBadges)
+    res.json().then((data) => announceNewBadges(data.new_badges)).catch(() => {});
+    return "ok";
+  }
   if ([400, 403, 404].includes(res.status)) return "drop";
   return "retry";
 }

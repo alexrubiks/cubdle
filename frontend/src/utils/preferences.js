@@ -14,6 +14,7 @@ export const PREF_DEFAULTS = {
   infiniteNewGamesSeen: false,
   // Annonce du profil et des badges déjà vue
   profileNewsSeen: false,
+  badgesNewsSeen: false,
   // Astuce « guess de base » fermée par la croix (Cubeur et Compétition)
   baseGuessTipDismissed: false,
 };

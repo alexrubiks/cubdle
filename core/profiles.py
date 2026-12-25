@@ -16,7 +16,7 @@ from django.core.cache import cache
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from core import endless
+from core import badges as collection, endless
 from core.admin_api import is_perfect
 from core.dates import ARCHIVE_START, today as paris_today
 from core.leaderboards import (
@@ -90,7 +90,7 @@ MAX_DISPLAYED_BADGES = 2
 
 
 def owned_badges(user):
-    """Tous les badges gagnés : créateur, soutien, puis modes infinis du meilleur palier au moins bon."""
+    """Tous les badges gagnés : créateur, soutien, modes infinis du meilleur palier au moins bon, puis collection."""
     badges = [
         {"key": key, "type": key}
         for key, owned in (("creator", user.is_creator), ("supporter", user.is_supporter)) if owned
@@ -99,7 +99,8 @@ def owned_badges(user):
         user.endless_badges.items(),
         key=lambda item: (-endless.BADGE_TIERS.index(item[1]), list(endless.RULES).index(item[0])),
     )
-    return badges + [{"key": game, "type": "endless", "game": game, "tier": tier} for game, tier in won]
+    badges += [{"key": game, "type": "endless", "game": game, "tier": tier} for game, tier in won]
+    return badges + collection.owned_collection(user)
 
 
 def displayed_badges(user):
@@ -199,6 +200,7 @@ def endless_progress(user):
 
 
 def serialize_profile(user, viewer_id=None):
+    collection.ensure_computed(user)
     scores = list(
         Score.objects.filter(user=user, date__gte=ARCHIVE_START)
         .values_list("date", "game__slug", "score", "is_late")

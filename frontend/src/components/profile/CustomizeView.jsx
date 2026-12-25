@@ -128,7 +128,7 @@ export default function CustomizeView({ profile, isCreator, onBack, onSaved }) {
                       <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black font-title text-xs font-extrabold text-white">{rank}</span>
                     )}
                     <BadgeIcon badge={b} className="h-11 w-11" />
-                    <span className="font-body text-xs font-bold">{shortLabelOf(b)}</span>
+                    <span className="line-clamp-2 px-0.5 text-center font-body text-xs font-bold leading-tight">{shortLabelOf(b)}</span>
                   </button>
                 );
               })}
@@ -146,7 +146,7 @@ export default function CustomizeView({ profile, isCreator, onBack, onSaved }) {
             </div>
           </>
         ) : (
-          <p className="font-body text-sm text-black/60">Pas encore de badge : ils se gagnent en mode infini.</p>
+          <p className="font-body text-sm text-black/60">Pas encore de badge : touche ceux de ton profil pour savoir comment les gagner.</p>
         )}
       </Section>
 

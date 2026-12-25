@@ -45,6 +45,7 @@ from .dates import (
 )
 from .leaderboards import GAME_SORT_ORDER, crowned_user_ids, effective_score, game_points, general_leaderboard, streak_for_user
 from .reconcile import reconcile_done
+from . import badges
 from .profiles import cube_of, displayed_badges, player_card
 from .score_repair import ensure_scores, score_timing
 from .progress import (
@@ -79,6 +80,7 @@ def serialize_base_guesses(user):
 
 @api_view(["GET"])
 def me(request):
+    badges.ensure_computed(request.user)
     return Response({
         "user_id": request.user.id,
         "wca_id": request.user.wca_id,
@@ -87,6 +89,8 @@ def me(request):
         "is_supporter": request.user.is_supporter,
         "is_creator": request.user.is_creator,
         "endless_badges": request.user.endless_badges,
+        "badges": request.user.badges,
+        "new_badges": badges.new_badges(request.user),
         "seen_announcements": request.user.seen_announcements,
         # Jours joués depuis le lancement (même calcul que la page /admin)
         "days_played": Score.objects.filter(user=request.user, date__gte=ARCHIVE_START)
@@ -208,7 +212,7 @@ def update_base_guesses(request):
     return Response({"base_guesses": serialize_base_guesses(user)})
 
 
-ANNOUNCEMENTS = {"infinite_new_games", "profile"}  # mêmes clés que utils/announcements.js (frontend)
+ANNOUNCEMENTS = {"infinite_new_games", "profile", "badges"}  # mêmes clés que utils/announcements.js (frontend)
 
 
 @api_view(["POST"])
@@ -1276,7 +1280,9 @@ def _merge_and_save(request, day, data):
         # Score déjà là ou podium complet => terminé
         reconcile_done(progress)
         # Jeu terminé => son Score, même si l'envoi du score s'est perdu en route
-        ensure_scores(progress)
+        repaired = ensure_scores(progress)
+    if repaired:
+        badges.refresh(request.user)
     return Response(serialize_progress(progress))
 
 
@@ -1295,7 +1301,8 @@ def daily_progress(request):
 
     progress = get_daily_progress(request.user, day)
     reconcile_done(progress)
-    ensure_scores(progress)
+    if ensure_scores(progress):
+        badges.refresh(request.user)
     return Response(serialize_progress(progress))
 
 
@@ -1358,13 +1365,18 @@ def submit_score(request):
         defaults={"score": score_value, "is_late": is_late},
     )
 
+    # Même si le score existait déjà : la progression a pu l'enregistrer juste avant (ensure_scores)
+    badges.refresh(request.user)
+    new_badges = badges.new_badges(request.user)
+
     if not created:
         return Response({
             "message": "Score déjà enregistré pour ce jour.",
             "score": score.score,
+            "new_badges": new_badges,
         })
 
-    return Response({"score": score.score, "is_late": score.is_late}, status=201)
+    return Response({"score": score.score, "is_late": score.is_late, "new_badges": new_badges}, status=201)
 
 
 # GAME_SORT_ORDER : voir core/leaderboards.py
