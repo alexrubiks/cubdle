@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, Crown, Flame, Lock, Pencil, SlidersHorizontal, Star, X } from 'lucide-react';
+import { CalendarDays, Crown, Flame, Pencil, SlidersHorizontal, Star, X } from 'lucide-react';
 import Banner from './Banner';
 import PlayerBadges, { BadgeIcon } from './PlayerBadges';
 import LaurelBadge from './LaurelBadge';
@@ -132,7 +132,7 @@ export default function ProfileView({ profile, onClose, onCustomize, onSettings 
                 <div className="min-w-0 flex-1">
                   <div className="font-body text-[0.8125rem] font-bold">{game === 'compet' ? 'Compétition' : endlessGame(game).label}</div>
                   <div className="font-title text-lg font-extrabold leading-tight">{level ? `Niv. ${level}` : '–'}</div>
-                  {next && <NextTier {...next} best={level ?? 0} />}
+                  {profile.is_me && next && <NextTier {...next} best={level ?? 0} />}
                 </div>
               </div>
             ))}
@@ -149,16 +149,6 @@ export default function ProfileView({ profile, onClose, onCustomize, onSettings 
         </Section>
       </div>
 
-      <Separator />
-      <Section title="Succès" right={<b>Bientôt</b>} className="pb-5">
-        <div className="grid grid-cols-6 gap-2">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="flex h-12 items-center justify-center rounded-lg border-2 border-dashed border-black/50 text-black/50">
-              <Lock size={18} strokeWidth={2.5} />
-            </div>
-          ))}
-        </div>
-      </Section>
     </>
   );
 }
