@@ -84,6 +84,12 @@ class AdminApiTests(TestCase):
         data = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data
         self.assertEqual(data["profile_news_seen"], User.objects.count())
 
+    def test_players_who_saw_the_badges_announcement(self):
+        User.objects.filter(pk=self.alice.pk).update(seen_announcements=["profile", "badges"])
+        User.objects.filter(pk=self.bob.pk).update(seen_announcements=["profile"])
+        data = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data
+        self.assertEqual((data["badges_news_seen"], data["profile_news_seen"]), (1, 2))
+
     def test_endless_stats_per_game(self):
         for user, game, found, status, day in (
             (self.alice, "cubeur", 6, "lost", 2), (self.alice, "cubeur", 9, "lost", 2), (self.bob, "cubeur", 0, "active", 2),

@@ -188,6 +188,7 @@ function StatsTab({ onNotFound }) {
         <SeenLine label="Annonce du profil et des badges" count={current?.profile_news_seen}>
           {' · '}<strong>{current?.profiles_customized}</strong> profil{current?.profiles_customized > 1 ? 's' : ''} personnalisé{current?.profiles_customized > 1 ? 's' : ''}
         </SeenLine>
+        <SeenLine label="Annonce des badges à collectionner" count={current?.badges_news_seen} />
       </div>
 
       {current && (

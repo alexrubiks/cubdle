@@ -143,6 +143,7 @@ def compute_stats(period, day):
         # depuis le début, quelle que soit la période affichée
         "announcement_seen": sum("infinite_new_games" in seen for seen in seen_announcements),
         "profile_news_seen": sum("profile" in seen for seen in seen_announcements),
+        "badges_news_seen": sum("badges" in seen for seen in seen_announcements),
         # joueurs ayant enregistré au moins un choix : cube, bannière ou badges affichés
         "profiles_customized": User.objects.filter(
             Q(avatar__isnull=False) | ~Q(banner_color="") | ~Q(banner_pattern="") | Q(shown_badges__isnull=False)
