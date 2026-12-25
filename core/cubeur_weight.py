@@ -33,11 +33,11 @@ EVENT_GROUPS = {
     "oh": ["333oh"],
     "fm": ["333fm"],
     "clock": ["clock"],
+    "fto": ["fto"],
     "minx": ["minx"],
     "pyram": ["pyram"],
     "skewb": ["skewb"],
     "sq1": ["sq1"],
-    "fto": ["fto"],
 }
 GROUP_OF = {slug: group for group, slugs in EVENT_GROUPS.items() for slug in slugs}
 SINGLE_EVENTS = set(EVENT_GROUPS["blind"])  # classées au single ; les autres à la moyenne
