@@ -68,58 +68,94 @@ function SeenLine({ label, count, children }) {
   );
 }
 
-/** Joueurs actifs par jour (30 derniers jours) : barres fines, info-bulle au survol. */
-function PlayersChart({ series }) {
+/**
+ * Barres fines, info-bulle au survol (ou au toucher).
+ * bars : [{ key, value, tick (sous la barre, ou null), tooltip }].
+ */
+function BarChart({ bars, label }) {
   const [hover, setHover] = useState(null);
-  const W = 600, H = 160, PAD_L = 28, PAD_B = 20, PAD_T = 8;
-  const max = Math.max(1, ...series.map((d) => d.players));
-  const step = (W - PAD_L) / series.length;
+  const W = 600, H = 160, PAD_L = 34, PAD_B = 22, PAD_T = 10;
+  const max = Math.max(1, ...bars.map((b) => b.value));
+  const step = (W - PAD_L) / bars.length;
   const barW = Math.max(2, step - 2); // 2 px d'écart entre les barres
   const y = (v) => PAD_T + (H - PAD_T - PAD_B) * (1 - v / max);
   const ticks = [0, Math.round(max / 2), max].filter((v, i, a) => a.indexOf(v) === i);
-  const hovered = hover != null ? series[hover] : null;
+  // Le dessin rétrécit avec l'écran : texte plus grand sur téléphone pour rester lisible
+  const text = 'fill-black/60 font-body text-[10px] max-[600px]:text-[17px]';
 
   return (
     <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Joueurs actifs par jour">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={label}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD_L} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(0,0,0,0.08)" />
-            <text x={PAD_L - 6} y={y(t) + 3} textAnchor="end" className="fill-black/50 font-body text-[10px]">{t}</text>
+            <text x={PAD_L - 5} y={y(t) + 4} textAnchor="end" className={text}>{t}</text>
           </g>
         ))}
-        {series.map((d, i) => {
+        {bars.map((b, i) => {
           const x = PAD_L + i * step + 1;
-          const top = y(d.players);
+          const top = y(b.value);
           const h = H - PAD_B - top;
           return (
-            <g key={d.date} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <g key={b.key} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
               {/* zone de survol plus large que la barre */}
               <rect x={PAD_L + i * step} y={PAD_T} width={step} height={H - PAD_T - PAD_B} fill="transparent" />
-              {d.players > 0 && (
+              {b.value > 0 && (
                 <path
                   d={`M${x},${H - PAD_B} V${top + Math.min(4, h)} Q${x},${top} ${x + Math.min(4, barW / 2)},${top} H${x + barW - Math.min(4, barW / 2)} Q${x + barW},${top} ${x + barW},${top + Math.min(4, h)} V${H - PAD_B} Z`}
                   className={hover === i ? 'fill-cubdle-red' : 'fill-cubdle-background'}
                 />
               )}
-              {(i % 7 === 0 || (i === series.length - 1 && i % 7 >= 3)) && (
-                <text x={x + barW / 2} y={H - 6} textAnchor="middle" className="fill-black/50 font-body text-[10px]">{short(d.date)}</text>
-              )}
+              {b.tick && <text x={x + barW / 2} y={H - 5} textAnchor="middle" className={text}>{b.tick}</text>}
             </g>
           );
         })}
         <line x1={PAD_L} x2={W} y1={H - PAD_B} y2={H - PAD_B} stroke="rgba(0,0,0,0.25)" />
       </svg>
-      {hovered && (
-        <div className="pointer-events-none absolute right-0 top-0 rounded-lg bg-black px-2 py-1 font-body text-[0.6875rem] text-white">
-          <div className="font-bold">{formatDateFr(hovered.date, { weekday: 'short', day: 'numeric', month: 'short' })} : {hovered.players} joueur{hovered.players > 1 ? 's' : ''}</div>
-          {GAMES.filter((g) => hovered.games[g.slug]).map((g) => (
-            <div key={g.slug}>{GAME_LABELS[g.slug]} : {hovered.games[g.slug]}</div>
-          ))}
+      {hover !== null && bars[hover] && (
+        // Au-dessus du graphique, pour ne cacher aucune barre
+        <div className="pointer-events-none absolute bottom-full right-0 z-10 mb-1 rounded-lg bg-black px-2 py-1 font-body text-[0.6875rem] text-white">
+          {bars[hover].tooltip}
         </div>
       )}
     </div>
   );
+}
+
+const count = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+
+/** Joueurs actifs par jour (30 derniers jours). */
+function PlayersChart({ series }) {
+  const bars = series.map((d, i) => ({
+    key: d.date,
+    value: d.players,
+    tick: i % 7 === 0 || (i === series.length - 1 && i % 7 >= 3) ? short(d.date) : null,
+    tooltip: (
+      <>
+        <div className="font-bold">{formatDateFr(d.date, { weekday: 'short', day: 'numeric', month: 'short' })} : {count(d.players, 'joueur')}</div>
+        {GAMES.filter((g) => d.games[g.slug]).map((g) => (
+          <div key={g.slug}>{GAME_LABELS[g.slug]} : {d.games[g.slug]}</div>
+        ))}
+      </>
+    ),
+  }));
+  return <BarChart bars={bars} label="Joueurs actifs par jour" />;
+}
+
+/** Heures de la journée où l'on joue (30 derniers jours, heure de Paris). */
+function HoursChart({ hours }) {
+  const bars = hours.map((h) => ({
+    key: h.hour,
+    value: h.players,
+    tick: h.hour % 3 === 0 ? `${h.hour} h` : null,
+    tooltip: (
+      <>
+        <div className="font-bold">{h.hour} h – {(h.hour + 1) % 24} h : {count(h.players, 'passage')}</div>
+        <div>{h.games > 1 ? `${h.games} parties terminées` : `${h.games} partie terminée`}</div>
+      </>
+    ),
+  }));
+  return <BarChart bars={bars} label="Passages de joueurs par heure de la journée" />;
 }
 
 function StatsTab({ onNotFound }) {
@@ -263,6 +299,17 @@ function StatsTab({ onNotFound }) {
             <p className="mb-3 font-body text-xs text-black/50">30 derniers jours jusqu'à la fin de la période (parties à l'heure uniquement)</p>
             <PlayersChart series={current.series} />
           </div>
+
+          {current.hours && (
+            <div className={CARD}>
+              <h2 className="mb-1 font-title font-extrabold uppercase">Heures de jeu</h2>
+              <p className="mb-3 font-body text-xs text-black/50">
+                30 derniers jours jusqu'à la fin de la période, heure de Paris. Un passage = un joueur actif dans cette heure, un jour donné
+                (anciens défis et mode infini compris)
+              </p>
+              <HoursChart hours={current.hours} />
+            </div>
+          )}
         </>
       )}
     </div>

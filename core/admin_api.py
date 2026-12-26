@@ -6,8 +6,8 @@ d'autre (connecté ou non), elle répond 404 comme si elle n'existait pas.
 Les statistiques ne portent que sur les joueurs connectés (seuls présents en base)
 et ignorent tout ce qui précède le lancement officiel (ARCHIVE_START).
 """
-from collections import defaultdict
-from datetime import timedelta
+from collections import Counter, defaultdict
+from datetime import datetime, time, timedelta
 from functools import wraps
 
 from django.conf import settings
@@ -151,6 +151,7 @@ def compute_stats(period, day):
         "per_game": per_game,
         "per_endless_game": per_endless_game,
         "series": daily_series(end),
+        "hours": hourly_activity(end),
     }
 
 
@@ -175,6 +176,34 @@ def daily_series(end):
         series.append({"date": d, "players": players.get(d, 0), "games": per_game.get(d, {})})
         d += timedelta(days=1)
     return series
+
+
+def hourly_activity(end):
+    """
+    Heures de jeu (heure de Paris) sur les 30 derniers jours jusqu'à `end` : pour chaque heure, le nombre
+    de passages (un joueur actif dans cette heure, un jour donné, compte une fois) et de parties terminées.
+    Défis du jour, anciens défis (heure où l'on a joué) et parties lancées en mode infini.
+    """
+    start = max(ARCHIVE_START, end - timedelta(days=SERIES_DAYS - 1))
+    bounds = [timezone.make_aware(datetime.combine(day, time.min)) for day in (start, end + timedelta(days=1))]
+    visits, games = set(), [0] * 24
+
+    scores = Score.objects.filter(played_at__gte=bounds[0], played_at__lt=bounds[1], date__gte=ARCHIVE_START)
+    for user_id, day, is_late, played_at in scores.values_list("user_id", "date", "is_late", "played_at"):
+        played_at = timezone.localtime(played_at)
+        # À l'heure mais enregistré bien plus tard : score réparé à la main, l'heure de jeu est inconnue
+        if not is_late and played_at.date() - day > timedelta(days=1):
+            continue
+        visits.add((user_id, played_at.date(), played_at.hour))
+        games[played_at.hour] += 1
+
+    runs = counted(EndlessRun.objects.filter(started_at__gte=bounds[0], started_at__lt=bounds[1]))
+    for user_id, started_at in runs.values_list("user_id", "started_at"):
+        started_at = timezone.localtime(started_at)
+        visits.add((user_id, started_at.date(), started_at.hour))
+
+    players = Counter(hour for _, _, hour in visits)
+    return [{"hour": hour, "players": players[hour], "games": games[hour]} for hour in range(24)]
 
 
 @api_view(["GET"])

@@ -75,6 +75,27 @@ class AdminApiTests(TestCase):
         self.assertEqual(days["2026-12-02"]["games"]["cubeur"], 2)
         self.assertEqual(days["2026-11-20"]["players"], 1)
 
+    def test_hours_of_play(self):
+        """Heure de Paris ; un joueur compte une fois par heure et par jour, en jeu quotidien ou infini."""
+        def at(day, hour, minute=0):
+            return datetime(2026, 12, day, hour, minute, tzinfo=dt_timezone.utc)
+
+        Score.objects.update(played_at=None)
+        mine = Score.objects.filter(user=self.alice, date=date(2026, 12, 2))
+        mine.filter(game__slug="cubeur").update(played_at=at(2, 20, 5))    # 21 h 05 à Paris
+        mine.filter(game__slug="location").update(played_at=at(2, 20, 40))  # même heure : un seul passage
+        Score.objects.filter(user=self.bob, is_late=True).update(played_at=at(2, 23, 30))  # 0 h 30 le 3
+        Score.objects.filter(user=self.bob, is_late=False).update(played_at=at(9, 10))  # réparé une semaine après : ignoré
+        for hour, day in ((20, 2), (8, 5)):
+            run = EndlessRun.objects.create(user=self.alice, game="cubeur", status="lost", lives=0)
+            EndlessRun.objects.filter(pk=run.pk).update(started_at=at(day, hour, 50))
+
+        with at_paris(2026, 12, 10):
+            hours = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-10").data["hours"]
+        self.assertEqual([h["hour"] for h in hours], list(range(24)))
+        found = {h["hour"]: (h["players"], h["games"]) for h in hours if h["players"] or h["games"]}
+        self.assertEqual(found, {0: (1, 1), 9: (1, 0), 21: (1, 2)})
+
     def test_players_who_saw_the_announcement(self):
         User.objects.filter(id=self.bob.id).update(seen_announcements=["infinite_new_games"])
         for period in ("day", "month"):
