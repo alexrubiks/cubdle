@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { API_URLS } from '../utils';
 import { call, post } from './endless';
 
@@ -194,6 +194,11 @@ export function useSecondsLeft(endsAt) {
 }
 
 export const fetchTeams = (game) => call(`${API_URLS.onlineTeams}?game=${game}`);
+
+/** Chaque écran du jeu en ligne s'ouvre en haut de la page. */
+export function useStartAtTop() {
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, []);
+}
 
 // ─── Noms des joueurs ────────────────────────────────────────────────────────
 

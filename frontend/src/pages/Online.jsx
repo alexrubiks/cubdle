@@ -80,10 +80,11 @@ function CodeForm({ mode }) {
           id="room-code"
           value={code}
           onChange={(e) => { setCode(cleanCode(e.target.value)); setError(null); }}
+          placeholder="____"
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
-          className="w-full rounded-xl border-[3px] border-black bg-white px-3 py-2 text-center font-title text-3xl font-extrabold tracking-[0.18em] outline-none focus:border-cubdle-background"
+          className="w-full rounded-xl border-[3px] border-black bg-white px-3 py-2 text-center font-title text-3xl font-extrabold tracking-[0.18em] outline-none placeholder:text-black/30 focus:border-cubdle-background"
         />
         <p className="font-body text-sm">
           Au moins 4 lettres ou chiffres. Donne le même code à tes amis&nbsp;: vous arriverez dans le même salon.

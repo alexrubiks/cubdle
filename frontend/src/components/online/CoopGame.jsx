@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { EndlessSearch, Lives } from '../endless/EndlessUI';
 import { ENDLESS_CONFIGS, answerOf } from '../endless/configs';
 import { levelTitle } from '../../utils/endless';
-import { GONE_CUBE, shortNames } from '../../utils/online';
+import { GONE_CUBE, shortNames, useStartAtTop } from '../../utils/online';
 import CoopOver from './CoopOver';
 import { FinishedBoard, GridBoard, QuizBoard } from './OnlineBoard';
 import { OnlineHeader } from './OnlineUI';
@@ -49,6 +49,7 @@ function useStaged(game) {
 
 /** Coopération : une partie en cours, puis son écran de fin. */
 export default function CoopGame({ room, act, onQuit, onReplay, onLobby }) {
+  useStartAtTop();
   const [run, stage] = useStaged(room.game);
   const [lost, setLost] = useState({ lives: run.lives, at: 0 }); // rejoue l'animation du cœur perdu
   if (lost.lives !== run.lives) setLost({ lives: run.lives, at: lost.at + (run.lives < lost.lives) });

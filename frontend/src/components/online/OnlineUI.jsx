@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import CubdleLogo from '../ui/CubdleLogo';
+import { useStartAtTop } from '../../utils/online';
 
 /* Éléments communs aux pages du jeu en ligne. */
 
@@ -19,6 +20,7 @@ export function OnlineHeader({ title = 'Jeu en ligne' }) {
 }
 
 export function OnlinePage({ title, children }) {
+  useStartAtTop();
   return (
     <div className="flex flex-col items-center px-5 pb-10">
       <OnlineHeader title={title} />
