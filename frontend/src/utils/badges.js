@@ -149,10 +149,22 @@ function solved404() {
   }
 }
 
+/** Une réussite ne donne le badge qu'à un seul compte : on l'oublie dès qu'il est accordé. */
+export function forget404() {
+  try {
+    localStorage.removeItem(EASTER_404_KEY);
+  } catch {
+    // stockage indisponible : rien à oublier
+  }
+}
+
 /** Demande le badge 404 si le jeu a été terminé dans ce navigateur. */
 export function claim404() {
   if (!localStorage.getItem('access_token') || !solved404()) return;
   post(API_URLS.badge404)
-    .then((data) => announceNewBadges(data.new_badges))
+    .then((data) => {
+      forget404();
+      announceNewBadges(data.new_badges);
+    })
     .catch(() => { /* redemandé à la prochaine visite */ });
 }

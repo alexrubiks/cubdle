@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Celebration from '../ui/Celebration';
-import { BADGE_404, badgeImage, badgeName, badgeText, claim404, markBadgeSeen, onNewBadges } from '../../utils/badges';
+import { BADGE_404, badgeImage, badgeName, badgeText, claim404, forget404, markBadgeSeen, onNewBadges } from '../../utils/badges';
 
 const TIER_STYLES = ['bronze', 'silver', 'gold', 'rainbow'];
 const REVEAL_DELAY = 2200; // le temps de voir la réponse du jeu qu'on vient de finir
@@ -26,7 +26,9 @@ export default function NewBadges({ user }) {
 
   // Page 404 réussie avant d'être connecté, ou avant que le badge existe
   useEffect(() => {
-    if (hasBadges && !hasBadges[BADGE_404]) claim404();
+    if (!hasBadges) return;
+    if (hasBadges[BADGE_404]) forget404(); // déjà gagné : ne pas le donner au prochain compte
+    else claim404();
   }, [hasBadges]);
 
   const next = [...(user?.new_badges ?? []), ...won].find((badge) => !closed.includes(id(badge)));
