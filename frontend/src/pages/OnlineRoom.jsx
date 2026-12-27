@@ -95,7 +95,7 @@ function ReadyLine({ room, missing, seconds }) {
   );
 }
 
-function Lobby({ room, act, onLeave }) {
+function Lobby({ room, act, changeSettings, onLeave }) {
   const missing = Object.keys(room.starters).filter((game) => !room.starters[game]);
   const seconds = useSecondsLeft(room.startsAt);
   return (
@@ -112,7 +112,7 @@ function Lobby({ room, act, onLeave }) {
         {room.team_name !== null && <TeamName key={room.players.map((p) => p.user_id).join()} name={room.team_name} act={act} />}
       </section>
 
-      <RoomSettings room={room} onChange={(settings) => act('settings', { settings })} />
+      <RoomSettings room={room} onChange={changeSettings} />
       <Starters starters={room.starters} act={act} />
 
       <button
@@ -146,7 +146,7 @@ export default function OnlineRoom() {
   const code = useParams().code.toUpperCase();
   const navigate = useNavigate();
   const moved = useLocation().state?.moved;
-  const { room, error, notice, act } = useRoom(code);
+  const { room, error, notice, act, changeSettings } = useRoom(code);
   // Partie vue sur cette page : son écran de fin reste affiché jusqu'à « Rejouer » ou « Salon »
   const [watched, setWatched] = useState(null);
   if (room?.playing && room.game && watched !== room.game.id) setWatched(room.game.id);
@@ -188,7 +188,7 @@ export default function OnlineRoom() {
       <Notice>{notice}</Notice>
       {moved && <p className="text-center font-body text-sm font-bold text-white">{moved}</p>}
       {room
-        ? <Lobby room={room} act={act} onLeave={leave} />
+        ? <Lobby room={room} act={act} changeSettings={changeSettings} onLeave={leave} />
         : <p className="py-10 text-center font-body text-white">Chargement…</p>}
     </OnlinePage>
   );

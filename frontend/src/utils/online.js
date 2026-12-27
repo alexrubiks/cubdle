@@ -58,6 +58,7 @@ export const leaveRoom = () => post(API_URLS.onlineLeave, {});
 
 const POLL_MS = 700;
 const POLL_PLAYING_MS = 450;
+const SETTINGS_MS = 300; // appuis rapprochés sur les réglages : un seul envoi
 const OFFLINE = 'Connexion perdue, nouvel essai…';
 
 /** Les durées sont données en temps restant : on note quand elles finissent, sur l'horloge de cet appareil. */
@@ -80,10 +81,11 @@ function received(room, history) {
 }
 
 /**
- * État d'un salon, tenu à jour. Renvoie { room, error, notice, act } :
+ * État d'un salon, tenu à jour. Renvoie { room, error, notice, act, changeSettings } :
  * - error : { message, reason } si on n'est pas (ou plus) dans le salon ;
  * - notice : message passager (action refusée, connexion perdue) ;
- * - act(action, data) : envoie une action du joueur ; vrai (true) si elle est acceptée.
+ * - act(action, data) : envoie une action du joueur ; vrai (true) si elle est acceptée ;
+ * - changeSettings(changes) : affiche les nouveaux réglages tout de suite, et les envoie juste après.
  */
 export function useRoom(code) {
   const [room, setRoom] = useState(null);
@@ -155,7 +157,7 @@ export function useRoom(code) {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const act = useCallback(async (action, data = {}) => {
+  const send = useCallback(async (action, data = {}) => {
     turn.current += 1;
     const mine = turn.current;
     try {
@@ -176,7 +178,44 @@ export function useRoom(code) {
     }
   }, [code, accept]);
 
-  return { room, error, notice, act };
+  // Réglages changés ici, affichés sans attendre la réponse du serveur
+  const [draft, setDraft] = useState(null);
+  const unsent = useRef(null);
+  const sending = useRef(null);  // envoi en cours (promesse)
+  const settingsTimer = useRef(null);
+  useEffect(() => () => clearTimeout(settingsTimer.current), []);
+
+  const sendSettings = useCallback(() => {
+    clearTimeout(settingsTimer.current);
+    if (!sending.current && unsent.current) {
+      sending.current = (async () => {
+        while (unsent.current) {
+          const settings = unsent.current;
+          unsent.current = null;
+          await send('settings', { settings });
+        }
+        sending.current = null;
+        setDraft(null);  // le salon a maintenant ces réglages (ou les anciens, si le serveur a refusé)
+      })();
+    }
+    return sending.current;
+  }, [send]);
+
+  const changeSettings = useCallback((changes) => {
+    unsent.current = { ...unsent.current, ...changes };
+    setDraft((d) => ({ ...d, ...changes }));
+    clearTimeout(settingsTimer.current);
+    settingsTimer.current = setTimeout(sendSettings, SETTINGS_MS);
+  }, [sendSettings]);
+
+  // Les réglages partent toujours avant l'action suivante (ils annulent les « prêt »)
+  const act = useCallback(async (action, data) => {
+    await sendSettings();
+    return send(action, data);
+  }, [send, sendSettings]);
+
+  const shown = room && draft ? { ...room, settings: { ...room.settings, ...draft } } : room;
+  return { room: shown, error, notice, act, changeSettings };
 }
 
 /** Secondes avant le départ (null : pas de décompte). */
