@@ -84,7 +84,7 @@ export default function CoopGame({ room, act, onQuit, onReplay, onLobby }) {
 
   return (
     <div className="flex flex-col items-center px-5 pb-10">
-      <OnlineHeader />
+      <OnlineHeader title={null} />
       <div ref={topRef} className="mt-3 flex w-full max-w-sm scroll-mt-2 flex-col items-center gap-3 md:w-3/4 md:max-w-[90.625rem]">
         <div className={`flex min-h-[56px] w-full max-w-md items-center justify-between gap-3 rounded-2xl border-4 border-black px-4 py-2 transition-colors duration-300 ${won ? 'bg-cubdle-green' : 'bg-[#FDFBD4]'}`}>
           <div className="flex min-w-0 flex-col">
