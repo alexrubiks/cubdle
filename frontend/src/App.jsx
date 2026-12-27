@@ -28,12 +28,15 @@ import InfiniteCubeur from './pages/InfiniteCubeur';
 import InfiniteCompet from './pages/InfiniteCompet';
 import InfinitePodium from './pages/InfinitePodium';
 import InfiniteNR from './pages/InfiniteNR';
+import Online from './pages/Online';
+import OnlineRoom from './pages/OnlineRoom';
 import GameRoute from './components/GameRoute';
 import GuessNR from './pages/GuessNR';
 import Archives from './pages/Archives';
 import ArchiveGame from './components/ArchiveGame';
 import NotFound from './pages/NotFound';
 import { isLaunched } from './utils/dates';
+import { canPlayOnline } from './utils/online';
 
 
 export default function App() {
@@ -78,10 +81,11 @@ export default function App() {
       '/infini/competition': 'Mode infini Compétition · Cubdle',
       '/infini/podium': 'Mode infini Podium · Cubdle',
       '/infini/nr': 'Mode infini NR · Cubdle',
+      '/online': 'Jeu en ligne · Cubdle',
       '/privacy': 'Politique de confidentialité · Cubdle',
       '/legal': 'Mentions légales · Cubdle',
     };
-    document.title = TITLES[path] ?? (path.startsWith('/archives/') ? 'Anciens défis · Cubdle' : 'Cubdle');
+    document.title = TITLES[path] ?? (path.startsWith('/archives/') ? 'Anciens défis · Cubdle' : path.startsWith('/online/') ? 'Jeu en ligne · Cubdle' : 'Cubdle');
   }, [location.pathname]);
 
   useEffect(() => {
@@ -158,6 +162,11 @@ export default function App() {
     ? page
     : waitingForMe ? null : <Navigate to="/" replace />);
 
+  // Jeu en ligne, en test : admins et bêta-testeurs seulement (le serveur refuse aussi les autres)
+  const onlineRoute = (page) => (canPlayOnline(user)
+    ? page
+    : waitingForMe ? null : <Navigate to="/" replace />);
+
   return (
     <UserContext.Provider value={userContext}>
     <div className="relative flex flex-col min-h-screen bg-cubdle-background">
@@ -186,6 +195,9 @@ export default function App() {
           <Route path="/infini/competition" element={infiniteRoute(<InfiniteCompet />)} />
           <Route path="/infini/podium" element={infiniteRoute(<InfinitePodium />)} />
           <Route path="/infini/nr" element={infiniteRoute(<InfiniteNR />)} />
+          <Route path="/online" element={onlineRoute(<Online />)} />
+          <Route path="/online/:mode" element={onlineRoute(<Online />)} />
+          <Route path="/online/salon/:code" element={onlineRoute(<OnlineRoom key={location.pathname} />)} />
           <Route path="/archives/:date/:game" element={<ArchiveGame />} />
           <Route
             path="/nr"

@@ -1,5 +1,5 @@
 from django.urls import path
-from core import views, endless_views, admin_api, badges, notifications, profiles
+from core import views, endless_views, admin_api, badges, notifications, online_views, profiles
 
 urlpatterns = [
     path("auth/me/", views.me),
@@ -51,6 +51,11 @@ urlpatterns = [
     path('endless/guess/', endless_views.endless_guess),
     path('endless/badge-seen/', endless_views.endless_badge_seen),
     path('endless/leaderboard/', endless_views.endless_leaderboard),
+
+    # Jeu en ligne (404 hors admins et bêta-testeurs)
+    path('online/join/', online_views.online_join),
+    path('online/leave/', online_views.online_leave),
+    path('online/rooms/<str:code>/', online_views.online_room),
 
     # Page /admin (404 pour tout compte non admin)
     path('admin/stats/', admin_api.admin_stats),

@@ -106,3 +106,9 @@ body {
     --grid-gutter: calc(clamp(8px, 1.2vw, 18px) + clamp(80px, 10vw, 140px) * 0.139);
   }
 }
+
+/* ── Accueil : boutons autour du rond « Jeu en ligne » (HubButtons) ── */
+.hub-button { transform-box: fill-box; transform-origin: center; transition: transform 150ms; }
+.hub-button:hover { transform: scale(1.03); }
+.hub-button:active { transform: scale(0.96); }
+.hub-button:focus-visible > path, .hub-button:focus-visible > circle { stroke: #fff; }

@@ -9,7 +9,8 @@ export function isLoggedIn() {
   return Boolean(localStorage.getItem('access_token'));
 }
 
-async function call(url, options = {}) {
+/** Appel à l'API avec le compte du joueur (aussi utilisé par le jeu en ligne). */
+export async function call(url, options = {}) {
   const token = localStorage.getItem('access_token');
   const res = await fetch(url, {
     ...options,
@@ -36,7 +37,7 @@ export function endlessGame(slug) {
   return ENDLESS_GAMES.find((g) => g.slug === slug) ?? ENDLESS_GAMES[0];
 }
 
-const post = (url, body) => call(url, { method: 'POST', body: JSON.stringify(body) });
+export const post = (url, body) => call(url, { method: 'POST', body: JSON.stringify(body) });
 
 export const fetchEndlessState = (game) => call(`${API_URLS.endless}?game=${game}`);
 export const startEndlessRun = (game) => post(API_URLS.endlessStart, { game });

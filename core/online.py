@@ -1,0 +1,344 @@
+"""
+Jeu en ligne — salons (règles et état, sans HTTP : voir core/online_views.py).
+
+On entre à plusieurs avec le même code : le premier crée le salon, les autres le rejoignent.
+Deux modes : Coopération (tous ensemble) et Versus (chacun pour soi).
+
+Pas de connexion permanente : chaque navigateur demande l'état du salon à intervalle régulier.
+Un joueur qui ne demande plus rien est « déconnecté » (il ne bloque plus les autres), puis perd sa
+place. Tout ce qui dépend du temps (décompte, joueurs partis) est donc recalculé à chaque demande.
+"""
+import re
+from datetime import timedelta
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from core.endless import RULES
+from core.models import Competition, Cubeur, OnlineMember, OnlineRoom
+
+MAX_PLAYERS = 10
+MIN_PLAYERS = 2
+CODE_RE = re.compile(r"^[A-Z0-9]{4,8}$")
+
+DISCONNECTED_AFTER = timedelta(seconds=15)  # ne compte plus pour lancer la partie
+REMOVED_AFTER = timedelta(seconds=60)       # perd sa place
+SEEN_EVERY = timedelta(seconds=4)           # last_seen n'est pas réécrit à chaque demande
+ROOM_KEPT = timedelta(hours=24)             # un salon vide garde ses réglages ce temps-là
+COUNTDOWN = timedelta(seconds=3)
+
+GAMES = tuple(RULES)                    # cubeur, compet, podium, nr
+STARTER_MODELS = {"cubeur": Cubeur, "compet": Competition}
+
+# Valeurs possibles de chaque réglage (la 1re est celle par défaut, sauf DEFAULTS)
+VERSUS_CHOICES = {
+    "type": ("race", "battle"),
+    "difficulty": ("easy", "normal", "hard", "extreme"),
+    "lives": tuple(range(3, 11)),
+    "chrono": (10, 15, 20, 25, 30),
+    "target": tuple(range(2, 11)),
+    "hints": (True, False),
+}
+DEFAULTS = {
+    OnlineRoom.MODE_COOP: {"game": "cubeur"},
+    OnlineRoom.MODE_VERSUS: {
+        "type": "race", "games": list(GAMES), "difficulty": "normal",
+        "lives": 5, "chrono": 20, "target": 3, "hints": True,
+    },
+}
+
+
+class OnlineError(Exception):
+    """Action refusée : message pour le joueur, code HTTP, et `reason` pour l'interface."""
+    def __init__(self, message, status=400, reason=None):
+        super().__init__(message)
+        self.message, self.status, self.reason = message, status, reason
+
+
+################################################################################
+#####  RÉGLAGES  ###############################################################
+################################################################################
+
+def clean_settings(mode, changes):
+    """Garde les réglages connus et valides de `changes` ; les autres sont ignorés."""
+    if not isinstance(changes, dict):
+        return {}
+    if mode == OnlineRoom.MODE_COOP:
+        return {"game": changes["game"]} if changes.get("game") in GAMES else {}
+
+    clean = {}
+    for key, choices in VERSUS_CHOICES.items():
+        value = changes.get(key)
+        # type() : en Python, True == 1
+        if any(type(value) is type(choice) and value == choice for choice in choices):
+            clean[key] = value
+    games = changes.get("games")
+    if isinstance(games, list):
+        kept = [g for g in GAMES if g in games]
+        if kept:
+            clean["games"] = kept
+    return clean
+
+
+def starters_needed(room):
+    """Jeux du salon qui demandent un starter à chacun (en Coopération, il est voté en jeu)."""
+    if room.mode != OnlineRoom.MODE_VERSUS:
+        return []
+    return [g for g in STARTER_MODELS if g in room.settings["games"]]
+
+
+def starters_missing(room, member):
+    return [g for g in starters_needed(room) if not member.starters.get(g)]
+
+
+################################################################################
+#####  JOUEURS  ################################################################
+################################################################################
+
+def is_connected(member, now):
+    return member.last_seen > now - DISCONNECTED_AFTER
+
+
+def _changed(room, now, starting=False):
+    """À appeler à chaque changement du salon. Le décompte repart de zéro, sauf s'il vient de démarrer."""
+    room.version += 1
+    room.active_at = now
+    if not starting:
+        room.starts_at = None
+
+
+def _members(room):
+    return list(room.members.select_related("user"))
+
+
+def _fix_host(room, members, now):
+    """Le créateur est parti : la couronne passe au joueur arrivé juste après lui, connecté si possible."""
+    if any(m.user_id == room.host_id for m in members):
+        return
+    heir = next((m for m in members if is_connected(m, now)), members[0] if members else None)
+    room.host = heir.user if heir else None
+
+
+def _unready(room):
+    room.members.update(ready=False)
+
+
+def refresh(room, now=None):
+    """Tout ce qui dépend du temps : joueurs partis, couronne, décompte. Salon verrouillé par l'appelant."""
+    now = now or timezone.now()
+    members = _members(room)
+    gone = [m for m in members if m.last_seen <= now - REMOVED_AFTER]
+    if gone:
+        OnlineMember.objects.filter(pk__in=[m.pk for m in gone]).delete()
+        members = [m for m in members if m not in gone]
+        _changed(room, now)
+    host_before = room.host_id
+    _fix_host(room, members, now)
+    if room.host_id != host_before:
+        _changed(room, now)
+
+    present = [m for m in members if is_connected(m, now)]
+    all_ready = len(present) >= MIN_PLAYERS and all(m.ready and not starters_missing(room, m) for m in present)
+    if all_ready and room.starts_at is None:
+        room.starts_at = now + COUNTDOWN
+        _changed(room, now, starting=True)
+    elif not all_ready and room.starts_at is not None:
+        _changed(room, now)
+    room.save()
+    return members
+
+
+def needs_refresh(room, members, now):
+    """Vrai si `refresh` changerait quelque chose : évite de verrouiller le salon à chaque demande."""
+    if any(m.last_seen <= now - REMOVED_AFTER for m in members):
+        return True
+    if not any(m.user_id == room.host_id for m in members):
+        return True
+    present = [m for m in members if is_connected(m, now)]
+    all_ready = len(present) >= MIN_PLAYERS and all(m.ready and not starters_missing(room, m) for m in present)
+    return all_ready != (room.starts_at is not None)
+
+
+################################################################################
+#####  ENTRER ET SORTIR  #######################################################
+################################################################################
+
+def normalize_code(code):
+    code = str(code or "").strip().upper()
+    if not CODE_RE.match(code):
+        raise OnlineError("Le code doit faire entre 4 et 8 lettres ou chiffres.")
+    return code
+
+
+def locked_room(code):
+    """Salon verrouillé jusqu'à la fin de la transaction."""
+    return OnlineRoom.objects.select_for_update().filter(code=code).first()
+
+
+def _create_room(code, mode, settings, user, now):
+    try:
+        with transaction.atomic():
+            return OnlineRoom.objects.create(
+                code=code, mode=mode, host=user, active_at=now,
+                settings={**DEFAULTS[mode], **clean_settings(mode, settings)},
+            )
+    except IntegrityError:  # deux joueurs créent le même salon au même instant : le 2e le rejoint
+        return locked_room(code)
+
+
+def _base_starters(user):
+    """Guess de base du profil, proposés d'office comme starters."""
+    ids = {"cubeur": user.base_cubeur_id, "compet": user.base_competition_id}
+    return {game: pk for game, pk in ids.items() if pk}
+
+
+@transaction.atomic
+def join(user, code, mode=None, settings=None, back=False):
+    """
+    Entre dans le salon `code`, créé s'il n'existe pas. Sans `mode` (lien partagé), il doit exister.
+    `back` : retour automatique d'un navigateur (refusé si le joueur a été viré).
+    """
+    now = timezone.now()
+    code = normalize_code(code)
+    if mode not in DEFAULTS:
+        mode = None
+
+    room = locked_room(code)
+    if room and room.active_at < now - ROOM_KEPT and not any(
+        is_connected(m, now) for m in room.members.all()
+    ):
+        room.delete()
+        room = None
+    if room is None:
+        if mode is None:
+            raise OnlineError("Ce salon n'existe plus.", 404, "missing")
+        room = _create_room(code, mode, settings, user, now)
+
+    if back and user.id in room.kicked:
+        raise OnlineError("Le créateur t'a retiré du salon.", 403, "kicked")
+
+    members = refresh(room, now)
+    # Salon vide : le nouvel arrivant peut le reprendre dans l'autre mode
+    if not members and mode and room.mode != mode:
+        room.mode = mode
+        room.settings = {**DEFAULTS[mode], **clean_settings(mode, settings)}
+
+    if not any(m.user_id == user.id for m in members):
+        if len(members) >= MAX_PLAYERS:
+            raise OnlineError(f"Ce salon est complet ({MAX_PLAYERS}/{MAX_PLAYERS}).", 409, "full")
+        leave_current(user, now, keep=room)
+        OnlineMember.objects.create(
+            room=room, user=user, joined_at=now, last_seen=now, starters=_base_starters(user),
+        )
+        room.kicked = [pk for pk in room.kicked if pk != user.id]
+        _changed(room, now)
+    else:
+        OnlineMember.objects.filter(room=room, user=user).update(last_seen=now)
+    refresh(room, now)
+    return room
+
+
+def leave_current(user, now=None, keep=None):
+    """Sort le joueur du salon où il est (sauf `keep`)."""
+    now = now or timezone.now()
+    member = OnlineMember.objects.filter(user=user).first()
+    if member is None or (keep and member.room_id == keep.id):
+        return
+    room = OnlineRoom.objects.select_for_update().get(pk=member.room_id)
+    member.delete()
+    _changed(room, now)
+    refresh(room, now)
+
+
+################################################################################
+#####  ACTIONS DANS LE SALON  ##################################################
+################################################################################
+
+def _set_ready(room, member, data):
+    ready = bool(data.get("ready"))
+    if ready and starters_missing(room, member):
+        raise OnlineError("Choisis tes starters pour te mettre prêt.")
+    member.ready = ready
+    member.save(update_fields=["ready"])
+
+
+def _set_starter(room, member, data):
+    game = data.get("game")
+    if game not in STARTER_MODELS:
+        raise OnlineError("Ce jeu n'a pas de starter.")
+    pk = data.get("id")
+    starters = {g: i for g, i in member.starters.items() if g != game}
+    if pk is None:
+        member.ready = False
+    else:
+        try:
+            starters[game] = STARTER_MODELS[game].objects.only("id").get(pk=int(pk)).id
+        except (TypeError, ValueError, STARTER_MODELS[game].DoesNotExist):
+            raise OnlineError("Starter inconnu.") from None
+    member.starters = starters
+    member.save(update_fields=["starters", "ready"])
+
+
+def _host_only(room, member):
+    if room.host_id != member.user_id:
+        raise OnlineError("Seul le créateur du salon peut faire ça.", 403)
+
+
+def _set_settings(room, member, data):
+    _host_only(room, member)
+    changes = clean_settings(room.mode, data.get("settings"))
+    if not changes:
+        raise OnlineError("Réglage inconnu.")
+    room.settings = {**room.settings, **changes}
+    _unready(room)  # personne ne démarre avec des réglages qu'il n'a pas vus
+
+
+def _kick(room, member, data):
+    _host_only(room, member)
+    target = room.members.filter(user_id=data.get("user_id")).exclude(pk=member.pk).first()
+    if target is None:
+        raise OnlineError("Ce joueur n'est plus dans le salon.", 404)
+    room.kicked = [*room.kicked, target.user_id]
+    target.delete()
+
+
+ACTIONS = {"ready": _set_ready, "starter": _set_starter, "settings": _set_settings, "kick": _kick}
+
+
+@transaction.atomic
+def act(user, code, action, data):
+    now = timezone.now()
+    room = locked_room(normalize_code(code))
+    member = room and room.members.filter(user=user).select_related("user").first()
+    if not member:
+        raise OnlineError("Tu n'es plus dans ce salon.", 404, "out")
+    if action not in ACTIONS:
+        raise OnlineError("Action inconnue.")
+    member.last_seen = now
+    member.save(update_fields=["last_seen"])
+    ACTIONS[action](room, member, data)
+    _changed(room, now)
+    refresh(room, now)
+    return room
+
+
+def seen(user, code):
+    """Demande d'état d'un navigateur : (salon, joueurs). Note que le joueur est là."""
+    now = timezone.now()
+    room = OnlineRoom.objects.select_related("host").filter(code=normalize_code(code)).first()
+    members = _members(room) if room else []
+    me = next((m for m in members if m.user_id == user.id), None)
+    if me is None:
+        kicked = bool(room) and user.id in room.kicked
+        raise OnlineError(
+            "Le créateur t'a retiré du salon." if kicked else "Tu n'es plus dans ce salon.",
+            403 if kicked else 404, "kicked" if kicked else "out",
+        )
+    if me.last_seen <= now - SEEN_EVERY:
+        me.last_seen = now
+        OnlineMember.objects.filter(pk=me.pk).update(last_seen=now)
+    if needs_refresh(room, members, now):
+        with transaction.atomic():
+            room = locked_room(room.code)
+            members = refresh(room, now)
+    return room, members

@@ -1,0 +1,124 @@
+"""
+Jeu en ligne — API. En test : seulement les admins et les bêta-testeurs (CUBDLE_BETA_WCA_IDS).
+Pour tous les autres, ces adresses n'existent pas (404).
+
+POST online/join/            {code, mode?, settings?, back?} entre dans un salon (créé si besoin)
+GET  online/rooms/<code>/    ?v= état du salon ; {"unchanged": true} si `v` est toujours à jour
+POST online/rooms/<code>/    {action, ...} cf. core.online.ACTIONS
+POST online/leave/           sort du salon
+"""
+from functools import wraps
+
+from django.db import transaction
+from django.http import Http404
+from django.utils import timezone
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from core import online
+from core.admin_api import has_early_access
+from core.profiles import cube_of
+
+
+def online_endpoint(view):
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not has_early_access(request.user):
+            raise Http404
+        try:
+            return view(request, *args, **kwargs)
+        except online.OnlineError as error:
+            return Response({"error": error.message, "reason": error.reason}, status=error.status)
+    return wrapper
+
+
+################################################################################
+#####  SÉRIALISATION  ##########################################################
+################################################################################
+
+def _tag(room, members, now):
+    """Change dès que l'affichage change : version du salon, et qui est connecté."""
+    offline = "-".join(str(m.user_id) for m in members if not online.is_connected(m, now))
+    return f"{room.pk}.{room.version}.{offline}"
+
+
+def _starters(room, member):
+    """{jeu: {id, name} ou null} pour les jeux du salon qui demandent un starter."""
+    result = {}
+    for game in online.starters_needed(room):
+        item = online.STARTER_MODELS[game].objects.filter(pk=member.starters.get(game)).first()
+        if item is None:
+            result[game] = None
+        else:
+            name = f"{item.first_name} {item.last_name}" if game == "cubeur" else item.name
+            result[game] = {"id": item.id, "name": name}
+    return result
+
+
+def serialize_room(room, members, user, now=None):
+    now = now or timezone.now()
+    me = next(m for m in members if m.user_id == user.id)
+    return {
+        "v": _tag(room, members, now),
+        "code": room.code,
+        "mode": room.mode,
+        "settings": room.settings,
+        "max_players": online.MAX_PLAYERS,
+        "min_players": online.MIN_PLAYERS,
+        "is_host": room.host_id == user.id,
+        # Temps restant plutôt qu'une heure : l'horloge du téléphone peut être décalée
+        "starts_in": max(0, round((room.starts_at - now).total_seconds() * 1000)) if room.starts_at else None,
+        "ready": me.ready,
+        "starters": _starters(room, me),
+        "players": [
+            {
+                "user_id": m.user_id,
+                "pseudo": m.user.pseudo,
+                "avatar": cube_of(m.user),
+                "is_me": m.user_id == user.id,
+                "is_host": m.user_id == room.host_id,
+                "connected": online.is_connected(m, now),
+                "ready": m.ready,
+                "wins": m.wins,
+            }
+            for m in members
+        ],
+    }
+
+
+def _response(room, user):
+    return Response(serialize_room(room, online._members(room), user))
+
+
+################################################################################
+#####  ENDPOINTS  ##############################################################
+################################################################################
+
+@api_view(["POST"])
+@online_endpoint
+def online_join(request):
+    data = request.data
+    room = online.join(
+        request.user, data.get("code"), data.get("mode"), data.get("settings"), back=bool(data.get("back")),
+    )
+    return _response(room, request.user)
+
+
+@api_view(["GET", "POST"])
+@online_endpoint
+def online_room(request, code):
+    if request.method == "POST":
+        return _response(online.act(request.user, code, request.data.get("action"), request.data), request.user)
+    room, members = online.seen(request.user, code)
+    now = timezone.now()
+    if request.query_params.get("v") == _tag(room, members, now):
+        return Response({"unchanged": True})
+    return Response(serialize_room(room, members, request.user, now))
+
+
+@api_view(["POST"])
+@online_endpoint
+def online_leave(request):
+    with transaction.atomic():
+        online.leave_current(request.user)
+    return Response({"left": True})

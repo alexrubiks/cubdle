@@ -20,7 +20,7 @@ const SEARCH = {
  * ou le choix actuel avec une croix pour l'enlever.
  * value : { id, name } | null — onChange(id | null) renvoie une promesse.
  */
-export default function BaseGuessPicker({ kind, label, value, onChange }) {
+export default function BaseGuessPicker({ kind, label, value, onChange, clearLabel = 'Enlever le guess de base' }) {
   const cfg = SEARCH[kind];
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -71,7 +71,7 @@ export default function BaseGuessPicker({ kind, label, value, onChange }) {
             type="button"
             onClick={() => pick(null)}
             disabled={saving}
-            aria-label="Enlever le guess de base"
+            aria-label={clearLabel}
             className="shrink-0 hover:opacity-70 disabled:opacity-40"
           >
             <X size={16} strokeWidth={3} />

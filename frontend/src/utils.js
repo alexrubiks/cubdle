@@ -45,6 +45,11 @@ export const API_URLS = {
   endlessBadgeSeen: `${API_BASE}endless/badge-seen/`,
   endlessLeaderboard: `${API_BASE}endless/leaderboard/`,
 
+  // Jeu en ligne (404 pour ceux qui n'y ont pas accès)
+  onlineJoin: `${API_BASE}online/join/`,
+  onlineLeave: `${API_BASE}online/leave/`,
+  onlineRoom: (code) => `${API_BASE}online/rooms/${code}/`,
+
   // Page /admin (404 pour les non-admins)
   adminStats: `${API_BASE}admin/stats/`,
   adminUsers: `${API_BASE}admin/users/`,

@@ -390,3 +390,49 @@ class NotificationSettings(models.Model):
 
     def __str__(self):
         return f"Notifications de {self.user}"
+
+
+################################################################################
+#####  JEU EN LIGNE  ###########################################################
+################################################################################
+
+class OnlineRoom(models.Model):
+    """
+    Un salon du jeu en ligne : on y entre à plusieurs avec le même code (cf. core/online.py).
+    `version` augmente à chaque changement : les navigateurs qui ont déjà cette version ne reçoivent rien.
+    """
+    MODE_COOP = "coop"
+    MODE_VERSUS = "versus"
+    MODES = [(MODE_COOP, "Coopération"), (MODE_VERSUS, "Versus")]
+
+    code = models.CharField(max_length=8, unique=True)
+    mode = models.CharField(max_length=6, choices=MODES)
+    settings = models.JSONField(default=dict)
+    host = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    version = models.PositiveIntegerField(default=1)
+    # Tout le monde est prêt : la partie démarre à ce moment-là
+    starts_at = models.DateTimeField(null=True, blank=True)
+    # Joueurs virés : ils ne rentrent pas tout seuls, mais peuvent retaper le code
+    kicked = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+    active_at = models.DateTimeField()  # dernière action dans le salon
+
+    def __str__(self):
+        return f"{self.code} ({self.get_mode_display()})"
+
+
+class OnlineMember(models.Model):
+    """Un joueur dans un salon. Un joueur n'est que dans un salon à la fois, sur un ou plusieurs appareils."""
+    room = models.ForeignKey(OnlineRoom, on_delete=models.CASCADE, related_name="members")
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="online_member")
+    joined_at = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    ready = models.BooleanField(default=False)
+    starters = models.JSONField(default=dict)  # Versus : {"cubeur": id, "compet": id}
+    wins = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["joined_at", "id"]
+
+    def __str__(self):
+        return f"{self.user} dans {self.room}"
