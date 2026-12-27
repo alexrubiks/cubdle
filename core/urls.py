@@ -56,9 +56,12 @@ urlpatterns = [
     path('online/join/', online_views.online_join),
     path('online/leave/', online_views.online_leave),
     path('online/rooms/<str:code>/', online_views.online_room),
+    path('online/teams/', online_views.online_teams),
 
     # Page /admin (404 pour tout compte non admin)
     path('admin/stats/', admin_api.admin_stats),
     path('admin/users/', admin_api.admin_users),
     path('admin/users/<int:pk>/', admin_api.admin_user_update),
+    path('admin/teams/', admin_api.admin_teams),
+    path('admin/teams/<int:pk>/', admin_api.admin_team_clear_name),
 ]

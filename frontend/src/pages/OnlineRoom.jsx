@@ -2,8 +2,11 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import BaseGuessPicker from '../components/ui/BaseGuessPicker';
 import PlayerCube from '../components/profile/PlayerCube';
+import CoopGame from '../components/online/CoopGame';
 import PlayerList from '../components/online/PlayerList';
 import RoomSettings from '../components/online/RoomSettings';
+import TeamName from '../components/online/TeamName';
+import VersusGame from '../components/online/VersusGame';
 import { BIG_BUTTON, BackButton, CARD, OnlinePage } from '../components/online/OnlineUI';
 import { MODES, leaveRoom, useRoom, useSecondsLeft } from '../utils/online';
 
@@ -106,6 +109,7 @@ function Lobby({ room, act, onLeave }) {
           <CopyLink code={room.code} />
         </div>
         <PlayerList players={room.players} canKick={room.is_host} onKick={(id) => act('kick', { user_id: id })} />
+        {room.team_name !== null && <TeamName key={room.players.map((p) => p.user_id).join()} name={room.team_name} act={act} />}
       </section>
 
       <RoomSettings room={room} onChange={(settings) => act('settings', { settings })} />
@@ -143,6 +147,9 @@ export default function OnlineRoom() {
   const navigate = useNavigate();
   const moved = useLocation().state?.moved;
   const { room, error, notice, act } = useRoom(code);
+  // Partie vue sur cette page : son écran de fin reste affiché jusqu'à « Rejouer » ou « Salon »
+  const [watched, setWatched] = useState(null);
+  if (room?.playing && room.game && watched !== room.game.id) setWatched(room.game.id);
 
   const leave = () => {
     leaveRoom().catch(() => { /* la place se libère toute seule au bout d'une minute */ });
@@ -157,6 +164,23 @@ export default function OnlineRoom() {
           <button type="button" onClick={() => navigate('/online')} className={`${BIG_BUTTON} w-full bg-cubdle-blue`}>Jeu en ligne</button>
         </section>
       </OnlinePage>
+    );
+  }
+  if (room?.game && (room.playing || watched === room.game.id)) {
+    const Game = room.mode === 'coop' ? CoopGame : VersusGame;
+    const close = () => { setWatched(null); window.scrollTo(0, 0); };
+    return (
+      <>
+        <Notice>{notice}</Notice>
+        <Game
+          key={room.game.id}
+          room={room}
+          act={act}
+          onQuit={leave}
+          onReplay={() => { act('ready', { ready: true }); close(); }}
+          onLobby={close}
+        />
+      </>
     );
   }
   return (

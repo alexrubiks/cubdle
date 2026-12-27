@@ -6,6 +6,9 @@ POST online/join/            {code, mode?, settings?, back?} entre dans un salon
 GET  online/rooms/<code>/    ?v= état du salon ; {"unchanged": true} si `v` est toujours à jour
 POST online/rooms/<code>/    {action, ...} cf. core.online.ACTIONS
 POST online/leave/           sort du salon
+GET  online/teams/?game=     classement des équipes de Coopération
+
+`known` (dans l'adresse ou le corps) : historique déjà reçu, cf. core.online_coop.serialize.
 """
 from functools import wraps
 
@@ -15,8 +18,10 @@ from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from core import online
+from core import online, online_coop, online_versus
+from core.endless import RULES
 from core.admin_api import has_early_access
+from core.models import OnlineRoom
 from core.profiles import cube_of
 
 
@@ -55,7 +60,22 @@ def _starters(room, member):
     return result
 
 
-def serialize_room(room, members, user, now=None):
+def _game(room, members, user, now, known):
+    """Partie en cours, sinon la dernière du salon (écran de fin)."""
+    present = online.present_ids(members, now)
+    if room.mode == OnlineRoom.MODE_COOP:
+        return online_coop.serialize(room, members, user, present, known)
+    return online_versus.serialize(room, user, present, now)
+
+
+def _team_name(room, members):
+    if room.mode != OnlineRoom.MODE_COOP or len(members) < online.MIN_PLAYERS:
+        return None
+    team = online_coop.team_of([m.user_id for m in members], create=False)
+    return team.name if team else ""
+
+
+def serialize_room(room, members, user, now=None, known=None):
     now = now or timezone.now()
     me = next(m for m in members if m.user_id == user.id)
     return {
@@ -69,6 +89,9 @@ def serialize_room(room, members, user, now=None):
         # Temps restant plutôt qu'une heure : l'horloge du téléphone peut être décalée
         "starts_in": max(0, round((room.starts_at - now).total_seconds() * 1000)) if room.starts_at else None,
         "ready": me.ready,
+        "playing": room.playing,
+        "game": _game(room, members, user, now, known),
+        "team_name": _team_name(room, members),
         "starters": _starters(room, me),
         "players": [
             {
@@ -86,8 +109,9 @@ def serialize_room(room, members, user, now=None):
     }
 
 
-def _response(room, user):
-    return Response(serialize_room(room, online._members(room), user))
+def _response(room, request):
+    known = request.data.get("known")
+    return Response(serialize_room(room, online._members(room), request.user, known=known))
 
 
 ################################################################################
@@ -101,19 +125,19 @@ def online_join(request):
     room = online.join(
         request.user, data.get("code"), data.get("mode"), data.get("settings"), back=bool(data.get("back")),
     )
-    return _response(room, request.user)
+    return _response(room, request)
 
 
 @api_view(["GET", "POST"])
 @online_endpoint
 def online_room(request, code):
     if request.method == "POST":
-        return _response(online.act(request.user, code, request.data.get("action"), request.data), request.user)
+        return _response(online.act(request.user, code, request.data.get("action"), request.data), request)
     room, members = online.seen(request.user, code)
     now = timezone.now()
     if request.query_params.get("v") == _tag(room, members, now):
         return Response({"unchanged": True})
-    return Response(serialize_room(room, members, request.user, now))
+    return Response(serialize_room(room, members, request.user, now, request.query_params.get("known")))
 
 
 @api_view(["POST"])
@@ -122,3 +146,12 @@ def online_leave(request):
     with transaction.atomic():
         online.leave_current(request.user)
     return Response({"left": True})
+
+
+@api_view(["GET"])
+@online_endpoint
+def online_teams(request):
+    game = request.query_params.get("game")
+    if game not in RULES:
+        raise online.OnlineError("Jeu inconnu.")
+    return Response(online_coop.leaderboard(game, request.user))

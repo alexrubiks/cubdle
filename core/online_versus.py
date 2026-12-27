@@ -1,0 +1,390 @@
+"""
+Jeu en ligne — Versus : tout le monde cherche la même réponse, chacun de son côté.
+
+- Course : le premier à trouver gagne la manche ; victoire à `target` manches. On peut passer la
+  manche quand plus de la moitié le demande.
+- Battle Royale : le premier à trouver regagne une vie et lance le chrono ; ceux qui ne trouvent pas
+  à temps perdent 2 vies. Si tout le monde trouve, le dernier perd 1 vie. Le chrono raccourcit à
+  chaque manche. Le dernier en vie gagne.
+- Une erreur bloque quelques secondes, de plus en plus longtemps, jusqu'à la fin de la manche.
+
+La partie tient dans room.versus (JSON), modifié salon verrouillé : les réponses sont donc traitées une
+par une, dans l'ordre d'arrivée. Heures en millisecondes. La réponse ne quitte jamais le serveur
+avant la fin de la manche.
+"""
+import random
+
+from core import endless, endless_grid, endless_nr, endless_podium
+from core.endless_views import ENGINES
+from core.models import NationalRecord, TeamRun
+from core.online_base import GRID_GAMES, OnlineError, majority, pick, play
+from core.profiles import cube_of
+
+ROUND_MS = 120_000
+GRACE_MS = 500            # tolérance pour les réponses envoyées sur le fil
+LOCK_FIRST_MS = 2_000     # blocage après la 1re erreur de la manche…
+LOCK_STEP_MS = 1_000      # … et 1 s de plus à chaque erreur
+LOCK_MAX_MS = 10_000
+LOCK_GRACE_MS = 300
+CHRONO_STEP = 2           # le chrono perd 2 s par manche
+CHRONO_MIN = 5
+MISS_LIVES = 2
+LAST_LIVES = 1
+
+# Niveau du mode infini joué à la manche N : (premier niveau, pas). None : tout peut tomber.
+LEVELS = {"easy": (1, 1), "normal": (1, 3), "hard": (15, 3), "extreme": None}
+
+
+def _ms(now):
+    return int(now.timestamp() * 1000)
+
+
+################################################################################
+#####  RÉPONSES  ###############################################################
+################################################################################
+
+def _run(state, player=None, game=None):
+    """La manche vue par un joueur, dans la forme attendue par les moteurs du mode infini (jamais enregistrée)."""
+    game = game or state["game"]
+    run = TeamRun(game=game, lives=99, targets=list(state["targets"].get(game, [])),
+                  guesses=list(player["guesses"]) if player else [])
+    starter = (player or {}).get("starters", {}).get(game)
+    if game in GRID_GAMES and starter:
+        setattr(run, f"{endless_grid.GAMES[game].starter_field}_id", starter)
+    return run
+
+
+def _draw_from(state, game, done):
+    """Tire une réponse jamais tombée dans la partie. None s'il n'en reste pas."""
+    levels = LEVELS[state["settings"]["difficulty"]]
+    level = levels[0] + levels[1] * (state["round"] - 1) if levels else None
+
+    if game in GRID_GAMES:
+        order = endless_grid.GAMES[game].order()
+        # Jamais le starter d'un joueur : il l'aurait déjà sous les yeux
+        done = {*done, *(p["starters"].get(game) for p in state["players"])}
+        if level:
+            return endless.pick_by_popularity(order, level, done)
+        return random.choice([key for key in order if key not in done] or [None])
+
+    if game == "nr":
+        items = endless_nr.records_by_age()
+        done = {endless_nr._key(r) for r in NationalRecord.objects.filter(id__in=done)}
+        record = endless.pick_by_age(items, level or len(items) + 1, done)
+        return record and record.id
+    items = endless_podium.podiums_by_age()
+    return endless.pick_by_age(items, level or len(items) + 1, set(done))
+
+
+def _draw(state):
+    """Choisit le jeu et la réponse de la manche. False si aucun jeu n'a de réponse."""
+    games = list(state["settings"]["games"])
+    random.shuffle(games)
+    for game in games:
+        past = state["targets"].get(game, [])
+        key = _draw_from(state, game, past)
+        if key is None and past:  # tout est tombé : on recommence, sauf la dernière réponse
+            past = past[-1:]
+            key = _draw_from(state, game, past)
+        if key is not None:
+            state["game"] = game
+            state["targets"][game] = [*past, key]
+            return True
+    return False
+
+
+def _answer(state):
+    """Nom de la réponse de la manche."""
+    game, key = state["game"], state["targets"][state["game"]][-1]
+    if game == "nr":
+        record = NationalRecord.objects.filter(id=key).first()
+        return record.name if record else ""
+    if game == "podium":
+        podium = endless_podium._load(key)
+        return ", ".join(endless_podium._name(e.cubeur) for e in podium.entries) if podium else ""
+    grid = endless_grid.GAMES[game]
+    item = grid.model.objects.filter(id=key).first()
+    return grid.name(item) if item else ""
+
+
+################################################################################
+#####  DÉROULEMENT  ############################################################
+################################################################################
+
+def start(room, members, now):
+    battle = room.settings["type"] == "battle"
+    previous = room.versus or {}
+    state = {
+        "id": previous.get("id", 0) + 1,
+        "status": "play",
+        "settings": room.settings,
+        "round": 0,
+        "targets": {},
+        "event": None,
+        "seq": 0,
+        "winner": None,
+        "players": [
+            {
+                "id": m.user_id, "pseudo": m.user.pseudo, "avatar": cube_of(m.user), "starters": m.starters, "wins": 0,
+                "lives": room.settings["lives"] if battle else 0,
+                "out": None,    # manche où il a été éliminé
+                "left": False,
+            }
+            for m in members
+        ],
+    }
+    if not _next_round(state, now):
+        raise OnlineError("Ces jeux n'ont rien à faire deviner pour l'instant.", 503)
+    room.versus = state
+
+
+def _next_round(state, now):
+    state["round"] += 1
+    if not _draw(state):
+        return False
+    state.update(started=_ms(now), deadline=_ms(now) + ROUND_MS, first=None, last=None, skips=[])
+    for player in state["players"]:
+        player.update(guesses=[], errors=0, blocked_until=0, found=False)
+    return True
+
+
+def is_battle(state):
+    return state["settings"]["type"] == "battle"
+
+
+def active(state):
+    """Joueurs encore en course."""
+    return [p for p in state["players"] if not p["left"] and p["out"] is None]
+
+
+def _event(state, kind, **extra):
+    state["seq"] += 1
+    state["event"] = {"id": state["seq"], "kind": kind, **extra}
+
+
+def _finish(state, winner, room):
+    state["status"] = "over"
+    state["winner"] = winner["id"] if winner else None
+    room.playing = False
+    if winner:
+        for member in room.members.filter(user_id=winner["id"]):
+            member.wins += 1
+            member.save(update_fields=["wins"])
+
+
+def _end_round(state, room, now, passed=False):
+    summary = {"answer": _answer(state), "round": state["round"], "winner": state["first"], "passed": passed,
+               "last": None, "gone": [], "sudden": False}
+    players = active(state)
+    if is_battle(state) and len(players) > 1:
+        missed = [p for p in players if not p["found"]]
+        for player in missed:
+            player["lives"] -= MISS_LIVES
+        if not missed:  # le dernier perd quand même une vie : il se passe quelque chose à chaque manche
+            last = next(p for p in players if p["id"] == state["last"])
+            last["lives"] -= LAST_LIVES
+            summary["last"] = last["id"]
+        dead = [p for p in players if p["lives"] <= 0]
+        if len(dead) == len(players):  # tous éliminés ensemble : mort subite
+            for player in dead:
+                player["lives"] = 1
+            summary["sudden"] = True
+        else:
+            for player in dead:
+                player.update(lives=0, out=state["round"])
+            summary["gone"] = [p["id"] for p in dead]
+
+    _event(state, "round", **summary)
+    winner = _winner(state)
+    if winner or not active(state) or not _next_round(state, now):
+        _finish(state, winner, room)
+
+
+def _winner(state):
+    players = active(state)
+    if len(players) == 1 and len(state["players"]) > 1:
+        return players[0]  # le dernier en vie, ou les autres sont partis
+    if is_battle(state):
+        return None
+    return next((p for p in players if p["wins"] >= state["settings"]["target"]), None)
+
+
+def _skip_votes(state, present):
+    """(votes, votes nécessaires) pour passer la manche, parmi les joueurs connectés."""
+    voters = {p["id"] for p in active(state)} & present
+    return len(voters & set(state["skips"])), majority(len(voters))
+
+
+def _due(state, member_ids, present, now):
+    """Quelque chose doit changer sans action d'un joueur."""
+    if any(not p["left"] and p["id"] not in member_ids for p in state["players"]):
+        return True
+    if _ms(now) > state["deadline"] + GRACE_MS:
+        return True
+    votes, need = _skip_votes(state, present)
+    return votes >= need
+
+
+def needs_tick(room, member_ids, present, now):
+    state = room.versus
+    return not state or state["status"] != "play" or _due(state, member_ids, present, now)
+
+
+def tick(room, member_ids, present, now):
+    """Joueurs partis, fin du chrono, manche passée. Renvoie True si la partie a changé."""
+    state = room.versus
+    if not state or state["status"] != "play":
+        room.playing = False
+        return True
+    if not _due(state, member_ids, present, now):
+        return False
+
+    left = [p for p in state["players"] if not p["left"] and p["id"] not in member_ids]
+    for player in left:
+        player["left"] = True
+    if len(active(state)) <= 1:
+        _event(state, "left", gone=[p["id"] for p in left])
+        _finish(state, _winner(state), room)
+        return True
+
+    votes, need = _skip_votes(state, present)
+    if votes >= need:
+        _end_round(state, room, now, passed=True)
+    elif _ms(now) > state["deadline"] + GRACE_MS or all(p["found"] for p in active(state)):
+        _end_round(state, room, now)
+    return True
+
+
+################################################################################
+#####  ACTIONS  ################################################################
+################################################################################
+
+def _guess(state, player, data, room, now):
+    if player["found"]:
+        raise OnlineError("Tu as déjà trouvé !", 409, "late")
+    if _ms(now) < player["blocked_until"] - LOCK_GRACE_MS:
+        raise OnlineError("Tu es encore bloqué.", 409, "blocked")
+
+    run = _run(state, player)
+    key, _ = pick(run, data)
+    result = play(run, key)
+    player["guesses"] = [*player["guesses"], key]
+    if not result["correct"]:
+        player["errors"] += 1
+        lock = min(LOCK_MAX_MS, LOCK_FIRST_MS + LOCK_STEP_MS * (player["errors"] - 1))
+        player["blocked_until"] = _ms(now) + lock
+        return
+    if state["game"] == "podium" and not result.get("finished"):
+        return  # il reste des places à trouver
+
+    player["found"] = True
+    state["last"] = player["id"]
+    if not is_battle(state):
+        state["first"] = player["id"]
+        player["wins"] += 1
+        _end_round(state, room, now)
+        return
+
+    players = active(state)
+    if state["first"] is None:
+        state["first"] = player["id"]
+        # En duel, plus de vie à regagner
+        bonus = len(players) > 2 and player["lives"] < state["settings"]["lives"]
+        player["lives"] += bonus
+        seconds = max(CHRONO_MIN, state["settings"]["chrono"] - CHRONO_STEP * (state["round"] - 1))
+        state["deadline"] = min(state["deadline"], _ms(now) + seconds * 1000)
+        _event(state, "first", winner=player["id"], bonus=bonus,
+               seconds=max(1, round((state["deadline"] - _ms(now)) / 1000)))
+    if all(p["found"] for p in players):
+        _end_round(state, room, now)
+
+
+def _skip(state, player, data, room, now):
+    if is_battle(state):
+        raise OnlineError("On ne passe pas de manche en Battle Royale.")
+    others = [i for i in state["skips"] if i != player["id"]]
+    state["skips"] = [*others, player["id"]] if data.get("on") else others
+
+
+def act(room, user, action, data, now):
+    state = room.versus
+    if not state or state["status"] != "play" or data.get("round") != state["round"]:
+        raise OnlineError("Trop tard, la manche est finie !", 409, "late")
+    player = next((p for p in active(state) if p["id"] == user.id), None)
+    if player is None:
+        raise OnlineError("Tu regardes la partie, tu ne peux pas jouer.", 403)
+    {"guess": _guess, "skip": _skip}[action](state, player, data, room, now)
+
+
+################################################################################
+#####  SÉRIALISATION  ##########################################################
+################################################################################
+
+def ranking(state):
+    """Ids des joueurs, du premier au dernier."""
+    if is_battle(state):
+        def rank(p):
+            return (p["id"] != state["winner"], p["left"], p["out"] is not None, -(p["out"] or 0), -p["lives"])
+    else:
+        def rank(p):
+            return (p["id"] != state["winner"], p["left"], -p["wins"])
+    return [p["id"] for p in sorted(state["players"], key=rank)]
+
+
+def _board(state, player):
+    """Ce que voit le joueur : la question, ses propositions, son indice."""
+    run = _run(state, player)
+    key = run.targets[-1]
+    found = bool(player and player["found"])
+    name = None
+    if state["game"] == "nr" and found:  # la bonne réponse est affichée à part
+        name = endless_nr._nr_holders().get(run.guesses[-1])
+        run.guesses = run.guesses[:-1]
+    data = ENGINES[state["game"]].serialize(run)
+    if state["game"] in GRID_GAMES:
+        for row in data["guesses"]:
+            if row["id"] == key:
+                row["kind"] = "found"
+        data["base_is_starter"] = len(run.targets) == 1
+    if name:
+        data["answer"] = {"name": name}
+    if found or not state["settings"]["hints"]:
+        data["hint"] = [] if state["game"] == "podium" else ""
+    return data
+
+
+def serialize(room, user, present, now):
+    state = room.versus
+    if not state:
+        return None
+    ms = _ms(now)
+    me = next((p for p in state["players"] if p["id"] == user.id), None)
+    data = {
+        "id": state["id"],
+        "status": state["status"],
+        "settings": state["settings"],
+        "round": state["round"],
+        "event": state["event"],
+        "winner": state["winner"],
+        "players": [
+            {
+                "user_id": p["id"], "pseudo": p["pseudo"], "avatar": p["avatar"], "wins": p["wins"], "lives": p["lives"], "found": p["found"],
+                "errors": p["errors"], "out": p["out"], "left": p["left"],
+                "blocked_ms": max(0, p["blocked_until"] - ms),
+            }
+            for p in state["players"]
+        ],
+    }
+    if state["status"] != "play":
+        return {**data, "ranking": ranking(state)}
+    votes, need = _skip_votes(state, present)
+    return {
+        **data,
+        "game": state["game"],
+        "time_left": max(0, state["deadline"] - ms),
+        "hurry": is_battle(state) and state["first"] is not None,
+        "skips": votes,
+        "skips_needed": need,
+        "skipping": user.id in state["skips"],
+        "board": _board(state, me),
+    }

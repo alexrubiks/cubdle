@@ -57,28 +57,50 @@ export const joinRoom = (code, mode) => post(API_URLS.onlineJoin, { code, mode, 
 export const leaveRoom = () => post(API_URLS.onlineLeave, {});
 
 const POLL_MS = 700;
+const POLL_PLAYING_MS = 450;
 const OFFLINE = 'Connexion perdue, nouvel essai…';
 
-/** Le décompte est donné en temps restant : on note quand il finit, sur l'horloge de cet appareil. */
-const received = (room) => ({ ...room, startsAt: room.starts_in === null ? null : performance.now() + room.starts_in });
+/** Les durées sont données en temps restant : on note quand elles finissent, sur l'horloge de cet appareil. */
+function received(room, history) {
+  const now = performance.now();
+  const at = (ms) => (ms === null || ms === undefined ? null : now + ms);
+  let { game } = room;
+  if (game) {
+    game = {
+      ...game,
+      endsAt: at(game.time_left),
+      // Coopération : l'historique n'est envoyé qu'une fois par niveau
+      ...(game.history === null ? { history } : {}),
+      ...(room.mode === 'versus'
+        ? { players: game.players.map((p) => ({ ...p, blockedUntil: p.blocked_ms ? now + p.blocked_ms : 0, blockedFor: p.blocked_ms })) }
+        : {}),
+    };
+  }
+  return { ...room, game, startsAt: at(room.starts_in) };
+}
 
 /**
  * État d'un salon, tenu à jour. Renvoie { room, error, notice, act } :
  * - error : { message, reason } si on n'est pas (ou plus) dans le salon ;
  * - notice : message passager (action refusée, connexion perdue) ;
- * - act(action, data) : envoie une action du joueur.
+ * - act(action, data) : envoie une action du joueur ; vrai (true) si elle est acceptée.
  */
 export function useRoom(code) {
   const [room, setRoom] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const version = useRef('');
+  const kept = useRef({ key: '', history: [] });  // dernier historique reçu
+  const playing = useRef(false);
   // Une réponse demandée avant une action, mais arrivée après, est périmée
   const turn = useRef(0);
 
   const accept = useCallback((data) => {
+    const next = received(data, kept.current.history);
     version.current = data.v;
-    setRoom(received(data));
+    playing.current = data.playing;
+    if (next.game?.history) kept.current = { key: next.game.history_key, history: next.game.history };
+    setRoom(next);
   }, []);
 
   useEffect(() => {
@@ -86,10 +108,13 @@ export function useRoom(code) {
     let stopped = false;
 
     const enter = async (body) => {
-      const { ok, data } = await post(API_URLS.onlineJoin, body);
+      const { ok, status, data } = await post(API_URLS.onlineJoin, body);
       if (stopped) return false;
       if (ok) accept(data);
-      else setError({ message: data?.error ?? 'Salon indisponible.', reason: data?.reason });
+      else if (status >= 500) {  // serveur occupé ou qui redémarre : le prochain essai réussira
+        setNotice(OFFLINE);
+        return true;
+      } else setError({ message: data?.error ?? 'Salon indisponible.', reason: data?.reason });
       return ok;
     };
 
@@ -97,7 +122,7 @@ export function useRoom(code) {
       const mine = turn.current;
       let alive = true;
       try {
-        const { ok, status, data } = await call(`${API_URLS.onlineRoom(code)}?v=${encodeURIComponent(version.current)}`);
+        const { ok, status, data } = await call(`${API_URLS.onlineRoom(code)}?v=${encodeURIComponent(version.current)}&known=${kept.current.key}`);
         if (stopped) return;
         if (ok) {
           if (!data.unchanged && mine === turn.current) accept(data);
@@ -112,7 +137,7 @@ export function useRoom(code) {
       } catch {
         if (!stopped) setNotice(OFFLINE);
       }
-      if (!stopped && alive) timer = setTimeout(poll, POLL_MS);
+      if (!stopped && alive) timer = setTimeout(poll, playing.current ? POLL_PLAYING_MS : POLL_MS);
     };
 
     // Lien partagé ou page rechargée : on entre, puis on suit le salon
@@ -134,10 +159,10 @@ export function useRoom(code) {
     turn.current += 1;
     const mine = turn.current;
     try {
-      const res = await post(API_URLS.onlineRoom(code), { action, ...data });
+      const res = await post(API_URLS.onlineRoom(code), { action, known: kept.current.key, ...data });
       if (!res.ok) {
         setNotice(res.data?.error ?? 'Action impossible.');
-        return false;
+        return res.data?.reason ?? false;
       }
       if (mine === turn.current) {
         turn.current += 1; // les demandes parties pendant l'action sont périmées aussi
@@ -157,12 +182,34 @@ export function useRoom(code) {
 /** Secondes avant le départ (null : pas de décompte). */
 export function useSecondsLeft(endsAt) {
   const [left, setLeft] = useState(null);
+  const running = endsAt !== null && endsAt !== undefined;
   useEffect(() => {
-    if (endsAt === null || endsAt === undefined) return undefined;
+    if (!running) return undefined;
     const update = () => setLeft(Math.max(0, Math.ceil((endsAt - performance.now()) / 1000)));
     const first = setTimeout(update, 0);
     const timer = setInterval(update, 100);
-    return () => { clearTimeout(first); clearInterval(timer); setLeft(null); };
-  }, [endsAt]);
-  return left;
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [endsAt, running]);
+  return running ? left : null;
 }
+
+export const fetchTeams = (game) => call(`${API_URLS.onlineTeams}?game=${game}`);
+
+// ─── Noms des joueurs ────────────────────────────────────────────────────────
+
+/** Noms courts { user_id: nom } : le prénom seul, avec l'initiale du nom si deux joueurs ont le même. */
+export function shortNames(players) {
+  const split = players.map((p) => ({ id: p.user_id, words: p.pseudo.split(' ') }));
+  return Object.fromEntries(split.map(({ id, words }) => {
+    const [first] = words;
+    const twin = split.some((other) => other.id !== id && other.words[0] === first);
+    return [id, twin && words.length > 1 ? `${first} ${words.at(-1)[0]}.` : first];
+  }));
+}
+
+export function joinList(items) {
+  return items.length < 2 ? items[0] ?? '' : `${items.slice(0, -1).join(', ')} et ${items.at(-1)}`;
+}
+
+/** Cube d'un joueur qui n'est plus dans le salon. */
+export const GONE_CUBE = Array(9).fill('gris');

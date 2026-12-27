@@ -148,8 +148,10 @@ def complete(run):
 def award_badge(run):
     """
     Donne le palier atteint par la partie s'il est meilleur que celui du joueur.
-    Renvoie le nouveau palier, ou None si rien de nouveau.
+    Renvoie le nouveau palier, ou None si rien de nouveau. Pas de badge pour une partie en équipe.
     """
+    if not isinstance(run, EndlessRun):
+        return None
     if run.status == EndlessRun.STATUS_COMPLETED:
         tier = "rainbow"
     else:

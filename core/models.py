@@ -300,9 +300,10 @@ class EndlessPlayer(models.Model):
         return f"{self.user} ({self.game}) : {self.tokens} jeton(s)"
 
 
-class EndlessRun(models.Model):
+class BaseRun(models.Model):
     """
-    Une partie du mode illimité : une suite de réponses à deviner (cubeurs, NR…).
+    Une partie du mode infini, seul (EndlessRun) ou en équipe (TeamRun) : une suite de réponses à
+    deviner (cubeurs, NR…). C'est tout ce que lisent et modifient les moteurs core/endless_*.py.
     Cubeur et Compét : la réponse trouvée devient la « ligne de départ » du niveau suivant.
     NR et Podium : pas de starter ni de départ.
     targets et guesses contiennent des identifiants propres au jeu (cf. core/endless_*.py).
@@ -318,7 +319,6 @@ class EndlessRun(models.Model):
         (STATUS_COMPLETED, "Terminée"),
     ]
 
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="endless_runs")
     game = models.CharField(max_length=10, default="cubeur")  # clé de core.endless.RULES
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
 
@@ -328,10 +328,7 @@ class EndlessRun(models.Model):
     # Moment où le niveau actuel a été atteint (dernier cubeur trouvé) : départage du classement
     level_reached_at = models.DateTimeField(null=True, blank=True)
 
-    # Cubeur à deviner : tiré seulement après le starter (vide tant qu'il n'est pas donné)
-    target = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     starter = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
-    base = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     # Compét : son starter (la réponse et le départ se déduisent de targets)
     starter_competition = models.ForeignKey(Competition, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     guesses = models.JSONField(default=list)   # ids des mauvaises propositions du niveau en cours
@@ -344,7 +341,7 @@ class EndlessRun(models.Model):
     ended_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        indexes = [models.Index(fields=["user", "game", "status"])]
+        abstract = True
 
     @property
     def level(self):
@@ -355,6 +352,17 @@ class EndlessRun(models.Model):
     def awaiting_starter(self):
         """Partie qui attend son starter : la toute 1re proposition, gratuite."""
         return self.game in ("cubeur", "compet") and self.status == self.STATUS_ACTIVE and not self.targets
+
+
+class EndlessRun(BaseRun):
+    """Une partie du mode infini d'un joueur."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="endless_runs")
+    # Cubeur à deviner et ligne de départ, gardés pour l'admin Django (se déduisent de targets)
+    target = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    base = models.ForeignKey(Cubeur, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "game", "status"])]
 
     def __str__(self):
         return f"{self.user} — {self.found_count} trouvé(s) ({self.status})"
@@ -410,6 +418,8 @@ class OnlineRoom(models.Model):
     settings = models.JSONField(default=dict)
     host = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
     version = models.PositiveIntegerField(default=1)
+    playing = models.BooleanField(default=False)  # une partie est en cours
+    versus = models.JSONField(null=True, blank=True)  # partie de Versus, en cours ou dernière (cf. core/online_versus.py)
     # Tout le monde est prêt : la partie démarre à ce moment-là
     starts_at = models.DateTimeField(null=True, blank=True)
     # Joueurs virés : ils ne rentrent pas tout seuls, mais peuvent retaper le code
@@ -436,3 +446,33 @@ class OnlineMember(models.Model):
 
     def __str__(self):
         return f"{self.user} dans {self.room}"
+
+
+class OnlineTeam(models.Model):
+    """Une équipe de Coopération = une combinaison exacte de joueurs. Son nom est facultatif, et unique."""
+    key = models.CharField(max_length=120, unique=True)  # ids des joueurs dans l'ordre : « 3-17-42 »
+    members = models.ManyToManyField(User, related_name="online_teams")
+    name = models.CharField(max_length=24, blank=True)
+    # Nom sans majuscules, accents, espaces ni ponctuation : deux équipes ne peuvent pas avoir le même
+    name_key = models.CharField(max_length=60, unique=True, null=True, blank=True)
+
+    def __str__(self):
+        return self.name or f"Équipe {self.key}"
+
+
+class TeamRun(BaseRun):
+    """Une partie de Coopération (cf. core/online_coop.py)."""
+    room = models.ForeignKey(OnlineRoom, on_delete=models.SET_NULL, null=True, related_name="team_runs")
+    # Ceux qui ont proposé ou voté au moins une fois. Vide tant qu'un seul joueur a participé.
+    team = models.ForeignKey(OnlineTeam, on_delete=models.SET_NULL, null=True, blank=True, related_name="runs")
+    actors = models.JSONField(default=list)
+    proposals = models.JSONField(default=list)  # en cours de vote : [{id, by, key, name, yes, no}]
+    event = models.JSONField(null=True, blank=True)  # dernière proposition tranchée, pour l'animation
+    seq = models.PositiveIntegerField(default=0)     # numéro de la dernière proposition ou du dernier événement
+    stats = models.JSONField(default=dict)           # {id du joueur: compteurs}, pour les rôles de fin
+
+    class Meta:
+        indexes = [models.Index(fields=["game", "found_count"])]
+
+    def __str__(self):
+        return f"{self.team or 'Équipe'} — {self.found_count} trouvé(s) ({self.status})"

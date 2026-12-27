@@ -1,13 +1,9 @@
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { ENDLESS_GAMES } from '../../utils/endless';
-import { CHOICES, DIFFICULTY_LABELS, TYPE_LABELS } from '../../utils/online';
+import { CHOICES, DIFFICULTY_LABELS, TYPE_LABELS, joinList } from '../../utils/online';
 import { CARD } from './OnlineUI';
 
 const gameLabel = (slug) => ENDLESS_GAMES.find((g) => g.slug === slug).label;
-
-function joinList(items) {
-  return items.length < 2 ? items[0] : `${items.slice(0, -1).join(', ')} et ${items.at(-1)}`;
-}
 
 /** Comment la partie va se passer, sous les réglages. */
 function Rules({ mode, type }) {

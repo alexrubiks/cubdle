@@ -6,6 +6,8 @@ import { isLaunched, getParisToday, addDays, formatDateFr, ARCHIVE_START } from 
 import { loadProgress } from '../../utils/localProgress';
 import PlayerName from './PlayerName';
 import EndlessBoard from './EndlessBoard';
+import TeamsBoard from './TeamsBoard';
+import { canPlayOnline } from '../../utils/online';
 import { ENDLESS_GAMES } from '../../utils/endless';
 import { useArchiveDate } from '../../utils/archiveContext';
 import { useUser } from '../../utils/userContext';
@@ -268,15 +270,18 @@ function Row({ player, rank, right, sub, subFull = false, isMe, faded, crowned }
   );
 }
 
-export default function LeaderboardModal({ onClose, initialGame = GENERAL, initialEndless = 'cubeur' }) {
+export default function LeaderboardModal({ onClose, initialGame = GENERAL, initialEndless = 'cubeur', initialTeams = false }) {
   const today = getParisToday();
-  const { profileVersion } = useUser();
+  const { profileVersion, user } = useUser();
   // Ouvert depuis un jeu en archive : on affiche directement le jour du défi
   const archiveDate = useArchiveDate();
   // Date de référence : jour affiché, ou un jour de la semaine / du mois affiché
   const [date, setDate] = useState(archiveDate ?? today);
   const [activeTab, setActiveTab] = useState(initialGame);
   const [endlessTab, setEndlessTab] = useState(initialEndless);
+  // Équipes de la Coopération en ligne : en test, comme le jeu en ligne
+  const [showTeams, setShowTeams] = useState(initialTeams);
+  const teams = showTeams && canPlayOnline(user);
   const [period, setPeriod] = useState("day");
   const [showLate, setShowLate] = useState(() => readPref("cubdle_lb_late"));
   const [showPoints, setShowPoints] = useState(() => readPref("cubdle_lb_points"));
@@ -421,6 +426,21 @@ export default function LeaderboardModal({ onClose, initialGame = GENERAL, initi
         {/* PÉRIODE + SÉLECTEUR (communs à tous les onglets, sauf le mode infini) */}
         {infini ? (
           <div className="mt-4 max-[425px]:mt-3 flex flex-col items-center gap-2">
+            {canPlayOnline(user) && (
+              <div className="inline-grid grid-flow-col auto-cols-fr rounded-xl border-2 border-black overflow-hidden">
+                {[[false, 'Solo'], [true, 'Équipes']].map(([value, label]) => (
+                  <button
+                    key={label}
+                    onClick={() => setShowTeams(value)}
+                    aria-pressed={teams === value}
+                    className={`px-4 py-1 font-body font-bold text-xs border-r-2 border-black last:border-r-0
+                      ${teams === value ? "bg-black text-white" : "bg-white hover:bg-cubdle-yellow/20"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
             {/* colonnes égales, à la largeur du plus long libellé */}
             <div className="inline-grid grid-flow-col auto-cols-fr rounded-xl border-2 border-black overflow-hidden">
               {ENDLESS_GAMES.map((g) => (
@@ -436,7 +456,9 @@ export default function LeaderboardModal({ onClose, initialGame = GENERAL, initi
               ))}
             </div>
             <p className="text-center font-body text-xs text-black/60">
-              Meilleure partie de chaque joueur : le niveau le plus haut&nbsp;; à égalité, le premier à l'avoir atteint.
+              {teams
+                ? <>Meilleure partie de chaque équipe en Coopération : le niveau le plus haut&nbsp;; à égalité, la première à l'avoir atteint.</>
+                : <>Meilleure partie de chaque joueur : le niveau le plus haut&nbsp;; à égalité, le premier à l'avoir atteint.</>}
             </p>
           </div>
         ) : (
@@ -526,7 +548,9 @@ export default function LeaderboardModal({ onClose, initialGame = GENERAL, initi
 
         {/* LISTE */}
         <div className="mt-4 max-[425px]:mt-3 flex-1 overflow-y-auto">
-          {infini ? (
+          {infini && teams ? (
+            <TeamsBoard key={endlessTab} game={endlessTab} />
+          ) : infini ? (
             <EndlessBoard key={endlessTab} game={endlessTab} />
           ) : locked ? (
             <div className="flex flex-col items-center gap-3 py-6 text-center">

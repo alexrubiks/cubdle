@@ -1,0 +1,191 @@
+import { useEffect, useState } from 'react';
+import { EndlessSearch, Lives } from '../endless/EndlessUI';
+import { ENDLESS_CONFIGS, answerOf } from '../endless/configs';
+import { endlessGame } from '../../utils/endless';
+import { joinList, shortNames, useSecondsLeft } from '../../utils/online';
+import { GridBoard, QuizBoard } from './OnlineBoard';
+import QuitButton from './QuitButton';
+import VersusOver from './VersusOver';
+import VersusStage from './VersusStage';
+
+const WIN_MS = 2600;
+
+/** Ce qui vient de se passer, en une ligne sous la bande : la partie ne s'arrête pas entre les manches. */
+function eventText(event, me, names) {
+  const mine = (id) => id === me;
+  if (event.kind === 'first') {
+    return mine(event.winner)
+      ? `Trouvé en premier !${event.bonus ? ' +1 vie' : ''}`
+      : `${names[event.winner]} a trouvé ! Plus que ${event.seconds} s`;
+  }
+  const gone = event.gone.map((id) => names[id]);
+  if (event.kind === 'left') return gone.length ? `${joinList(gone)} ${gone.length > 1 ? 'sont partis' : 'est parti'}` : null;
+  const parts = [`C'était ${event.answer}`];
+  if (event.passed) parts.push('Manche passée');
+  else if (event.race) {
+    if (event.winner === null) parts.push('Personne n\'a trouvé');
+    else parts.push(mine(event.winner) ? 'Tu gagnes la manche' : `${names[event.winner]} gagne la manche`);
+  }
+  if (event.last !== null) parts.push(mine(event.last) ? 'Tu es dernier : -1 vie' : `${names[event.last]} dernier : -1 vie`);
+  if (event.sudden) parts.push('Mort subite !');
+  if (event.gone.some(mine)) parts.push('Tu es éliminé·e !');
+  else if (gone.length) parts.push(`${joinList(gone)} éliminé·e${gone.length > 1 ? 's' : ''}`);
+  return parts.join(' · ');
+}
+
+/** Message posé sur le bas de la bande. (key : un nouveau message à chaque événement) */
+function StageMessage({ text, ms }) {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(false), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  if (!visible || !text) return null;
+  return (
+    <p role="status" className="absolute -bottom-[21px] left-1/2 w-max max-w-[94%] -translate-x-1/2 rounded-[9px] bg-black px-3 py-1 text-center font-body text-[13px] font-bold text-white">
+      {text}
+    </p>
+  );
+}
+
+/** Après une erreur : le champ se vide en rouge, on peut chercher mais pas valider. */
+function LockBar({ until, duration }) {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    let frame;
+    const update = () => {
+      const ms = Math.max(0, until - performance.now());
+      setLeft(ms);
+      if (ms > 0) frame = requestAnimationFrame(update);
+    };
+    frame = requestAnimationFrame(update);
+    return () => cancelAnimationFrame(frame);
+  }, [until]);
+  if (!left) return null;
+  return (
+    <div className="pointer-events-none absolute inset-0.5 overflow-hidden rounded-[10px]" role="status">
+      <span className="absolute inset-y-0 left-0 bg-cubdle-red/35" style={{ width: `${(100 * left) / duration}%` }} />
+      <b className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md border-2 border-black bg-cubdle-red px-2 font-body text-[13px]">
+        Bloqué {Math.ceil(left / 1000)} s
+      </b>
+    </div>
+  );
+}
+
+function RoundBar({ game, mine, hint }) {
+  const seconds = useSecondsLeft(game.endsAt) ?? 0;
+  const battle = game.settings.type === 'battle';
+  return (
+    <div className={`flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border-4 border-black px-4 py-2 transition-colors duration-300 ${mine?.found ? 'bg-cubdle-green' : 'bg-[#FDFBD4]'}`}>
+      <div className="flex min-w-0 flex-col">
+        <span className="font-title text-lg font-extrabold leading-tight max-[425px]:text-base">Manche {game.round}</span>
+        <span className="font-body text-[13px] leading-tight">
+          {endlessGame(game.game).label}{hint && <> · Indice : <b>{hint}...</b></>}
+        </span>
+      </div>
+      <span className={`font-title text-2xl font-extrabold tabular-nums ${game.hurry ? 'versus-hurry text-cubdle-red' : ''}`}>
+        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+      </span>
+      {mine && (battle
+        ? <Lives lives={mine.lives} max={game.settings.lives} lostAt={game.round} />
+        : <b className="shrink-0 font-title text-lg" aria-label={`${mine.wins} manches gagnées sur ${game.settings.target}`}>{mine.wins} / {game.settings.target}</b>)}
+    </div>
+  );
+}
+
+/** Versus : une partie en cours, puis son écran de fin. */
+export default function VersusGame({ room, act, onQuit, onReplay, onLobby }) {
+  const { game } = room;
+  const me = room.players.find((p) => p.is_me)?.user_id;
+  const over = game.status !== 'play';
+  const [last, setLast] = useState(game);   // la dernière manche reste affichée pendant l'arrivée du vainqueur
+  if (!over && last !== game) setLast(game);
+  const [done, setDone] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [firstEvent] = useState(game.event?.id); // page rechargée : on ne remontre pas l'ancien message
+
+  useEffect(() => {
+    if (!over) return undefined;
+    const timer = setTimeout(() => setDone(true), WIN_MS);
+    return () => clearTimeout(timer);
+  }, [over]);
+
+  // Pas de ligne « Bonjour » au-dessus de la bande (cf. index.css)
+  useEffect(() => {
+    if (done) return undefined;
+    document.body.classList.add('versus-playing');
+    window.scrollTo(0, 0);
+    return () => document.body.classList.remove('versus-playing');
+  }, [done]);
+
+  if (over && done) return <VersusOver game={game} me={me} onReplay={onReplay} onLobby={onLobby} />;
+
+  const round = over ? last : game;
+  const mine = game.players.find((p) => p.user_id === me);
+  const active = Boolean(mine) && mine.out === null && !mine.left;
+  const race = game.settings.type === 'race';
+  const event = game.event && game.event.id !== firstEvent ? { ...game.event, race } : null;
+  const { board } = round;
+  const config = ENDLESS_CONFIGS[round.game];
+  const canPlay = active && !mine.found && !over;
+
+  const guess = (item) => {
+    if (mine.blockedUntil > performance.now()) return;
+    act('guess', { round: game.round, ...answerOf(config, item) });
+  };
+  // Téléphone : la bande se réduit pour laisser la place au clavier
+  const phone = () => window.matchMedia('(pointer: coarse), (max-width: 700px)').matches;
+
+  return (
+    <div className="flex flex-col items-center pb-10">
+      <VersusStage game={game} me={me} mini={typing}>
+        {event && <StageMessage key={event.id} text={eventText(event, me, shortNames(game.players))} ms={over ? 4000 : 3600} />}
+      </VersusStage>
+      {board && (
+        <div className="mt-7 flex w-full flex-col items-center gap-3 px-5">
+          <RoundBar game={round} mine={mine} hint={canPlay && typeof board.hint === 'string' ? board.hint : ''} />
+          {config.Question && <config.Question question={board.question} />}
+          {canPlay && (
+            <div className="flex w-full max-w-md justify-center md:max-w-4xl">
+              <EndlessSearch
+                source={config.search}
+                excludeIds={board.exclude_ids ?? []}
+                blocked={false}
+                resetKey={game.round}
+                onPick={guess}
+                onFocus={() => { if (phone()) { setTyping(true); window.scrollTo(0, 0); } }}
+                onBlur={() => setTyping(false)}
+              >
+                {mine.blockedUntil > 0 && <LockBar key={mine.blockedUntil} until={mine.blockedUntil} duration={mine.blockedFor} />}
+              </EndlessSearch>
+            </div>
+          )}
+          {!over && active && mine.found && <p className="text-center font-title text-lg font-extrabold text-white">Trouvé ! Les autres cherchent encore.</p>}
+          {!over && !active && (
+            <p className="text-center font-body text-white">
+              {mine ? 'Tu es éliminé·e : tu regardes la fin de la partie.' : 'Tu regardes la partie : tu joueras à la prochaine.'}
+            </p>
+          )}
+          <div className="w-full max-w-sm md:w-3/4 md:max-w-[90.625rem]">
+            {config.columns
+              ? active && <GridBoard config={config} run={{ ...board, round: round.round }} starter={board.base_is_starter} />
+              : <QuizBoard config={config} run={board} />}
+          </div>
+          <div className="mt-1.5 flex flex-wrap justify-center gap-2.5">
+            {race && canPlay && (
+              <button
+                type="button"
+                aria-pressed={game.skipping}
+                onClick={() => act('skip', { round: game.round, on: !game.skipping })}
+                className={`min-h-11 rounded-xl border-2 border-black px-4 font-body text-sm font-bold transition-transform active:scale-95 ${game.skipping ? 'bg-cubdle-yellow' : 'bg-white'}`}
+              >
+                Passer la manche {game.skips > 0 && <span className="text-black/60">{game.skips}/{game.skips_needed}</span>}
+              </button>
+            )}
+            <QuitButton onQuit={onQuit} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

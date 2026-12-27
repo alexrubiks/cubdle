@@ -112,3 +112,20 @@ body {
 .hub-button:hover { transform: scale(1.03); }
 .hub-button:active { transform: scale(0.96); }
 .hub-button:focus-visible > path, .hub-button:focus-visible > circle { stroke: #fff; }
+
+/* ── Versus en ligne : bande animée en haut de l'écran ── */
+.versus-stage { --stage-height: 152px; height: var(--stage-height); transition: height 200ms; }
+.versus-stage-tall { --stage-height: 196px; }
+.versus-stage-mini { height: 76px; }
+@media (min-width: 701px) {
+  .versus-stage { --stage-height: 200px; }
+  .versus-stage-tall { --stage-height: 270px; }
+}
+/* pendant la partie, la bande prend la place de la ligne « Bonjour » */
+.versus-playing .account-row { display: none; }
+@keyframes versus-hurry { 50% { transform: scale(1.15); } }
+.versus-hurry { animation: versus-hurry 1s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .versus-stage { transition: none; }
+  .versus-hurry { animation: none; }
+}

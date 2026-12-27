@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, Pencil, X } from 'lucide-react';
 import { API_URLS } from '../../utils';
 import { validatePseudo, PSEUDO_MAX_LENGTH } from '../../utils/pseudo';
+import { canPlayOnline } from '../../utils/online';
 import { usePreference } from '../../utils/preferences';
 import { useUser } from '../../utils/userContext';
 import { saveBaseGuesses } from '../../utils/baseGuesses';
@@ -81,6 +82,7 @@ function PseudoField({ user, onUpdatePseudo }) {
 /** Paramètres du compte et préférences. Sans connexion : seulement les réglages de l'appareil. */
 export default function SettingsView({ user, onBack, onClose, onLogin, onLogout, onUpdatePseudo }) {
   const [gridPosition, setGridPosition] = usePreference('infiniteGridPosition');
+  const [decor, setDecor] = usePreference('versusDecor');
   const { setBaseGuesses } = useUser();
   const baseGuesses = user?.base_guesses;
   const saveBase = (key) => async (id) => setBaseGuesses(await saveBaseGuesses({ [key]: id }));
@@ -128,6 +130,12 @@ export default function SettingsView({ user, onBack, onClose, onLogin, onLogout,
             <p className="mb-2 font-body text-sm">Mode infini : position de la partie</p>
             <Choice value={gridPosition} onChange={setGridPosition} options={[{ value: 'bottom', label: "En bas de l'écran" }, { value: 'top', label: 'Sous la recherche' }]} />
           </div>
+          {canPlayOnline(user) && (
+            <div>
+              <p className="mb-2 font-body text-sm">Jeu en ligne : décor du Versus</p>
+              <Choice value={decor} onChange={setDecor} options={[{ value: 'space', label: 'Espace' }, { value: 'cubdle', label: 'Cubdle' }]} />
+            </div>
+          )}
           <p className="font-body text-xs text-black/60">
             {baseGuesses ? 'Guess de base liés à ton compte ; les autres réglages sont propres à cet appareil.' : 'Réglages propres à cet appareil.'}
           </p>

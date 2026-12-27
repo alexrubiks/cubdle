@@ -83,9 +83,10 @@ export function Lives({ lives, max, lostAt }) {
  * `blocked` : une proposition est en cours d'envoi (ou on change de niveau).
  * Le champ reste actif pour garder le clavier ouvert sur mobile : on ignore
  * juste les clics sur un nom pendant ce temps (pas d'envois en double).
+ * `resetKey` : le champ se vide quand cette valeur change ; `children` : posé par-dessus le champ.
  * `source` : { url(query, exclude), id(item), name(item), placeholder } selon le jeu.
  */
-export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus }) {
+export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus, onBlur, resetKey, children }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -93,6 +94,12 @@ export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus }) 
   const dropdownRef = useRef(null);
   const exclude = excludeIds.join(',');
   const visible = query.length < 2 ? [] : results;
+  const [shownKey, setShownKey] = useState(resetKey);
+  if (shownKey !== resetKey) {
+    setShownKey(resetKey);
+    setQuery('');
+    setResults([]);
+  }
 
   useEffect(() => {
     if (query.length < 2) return undefined;
@@ -131,6 +138,7 @@ export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus }) 
         autoComplete="off"
         spellCheck={false}
         onFocus={onFocus}
+        onBlur={onBlur}
         enterKeyHint="search"
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
@@ -146,6 +154,7 @@ export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus }) 
         }}
         className={`w-full pl-9 pr-4 py-3 bg-white border-2 border-black rounded-xl font-body text-sm text-black placeholder:text-black/30 outline-none focus:border-cubdle-yellow transition-colors`}
       />
+      {children}
       {visible.length > 0 && (
         <ul role="listbox" className="absolute top-[calc(100%+4px)] left-0 right-0 bg-white border-2 border-black rounded-xl z-50 overflow-hidden list-none m-0 p-0 shadow-lg">
           {visible.map((c, i) => (

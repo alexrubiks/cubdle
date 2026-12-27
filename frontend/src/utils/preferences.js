@@ -10,6 +10,8 @@ const EVENT = 'cubdle:prefs';
 export const PREF_DEFAULTS = {
   // Mode infini : départ du niveau en bas de l'écran ('bottom') ou sous la recherche ('top')
   infiniteGridPosition: 'bottom',
+  // Versus : décor de la bande animée, 'space' ou 'cubdle' (cf. components/online/stageDrawing.js)
+  versusDecor: 'space',
   // Annonce des nouveaux jeux du mode infini déjà vue (cf. utils/announcements.js)
   infiniteNewGamesSeen: false,
   // Annonce du profil et des badges déjà vue

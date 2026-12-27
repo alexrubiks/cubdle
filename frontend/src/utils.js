@@ -49,11 +49,14 @@ export const API_URLS = {
   onlineJoin: `${API_BASE}online/join/`,
   onlineLeave: `${API_BASE}online/leave/`,
   onlineRoom: (code) => `${API_BASE}online/rooms/${code}/`,
+  onlineTeams: `${API_BASE}online/teams/`,
 
   // Page /admin (404 pour les non-admins)
   adminStats: `${API_BASE}admin/stats/`,
   adminUsers: `${API_BASE}admin/users/`,
   adminUser: (id) => `${API_BASE}admin/users/${id}/`,
+  adminTeams: `${API_BASE}admin/teams/`,
+  adminTeam: (id) => `${API_BASE}admin/teams/${id}/`,
   
   cubeurDetail: (id) => `${API_BASE}cubeurs/${id}/`,
   competitionDetail: (id) => `${API_BASE}competitions/${id}/`,

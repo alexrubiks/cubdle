@@ -65,14 +65,24 @@ def repair(run):
     return True
 
 
-def guess(run, request_data):
-    """Joue une proposition (sans sauvegarder la partie). Renvoie la réponse HTTP sans la partie."""
+def pick(run, request_data):
+    """Vérifie une proposition sans la jouer : (WCA ID, nom), ou la réponse HTTP d'erreur."""
     wca_id = str(request_data.get("wca_id", "")).strip().upper()
     holders = _nr_holders()
     if wca_id not in holders:
         return Response({"error": "Personne inconnue."}, status=404)
     if wca_id in run.guesses:
         return Response({"error": "Cette personne a déjà été proposée."}, status=400)
+    return wca_id, holders[wca_id]
+
+
+def guess(run, request_data):
+    """Joue une proposition (sans sauvegarder la partie). Renvoie la réponse HTTP sans la partie."""
+    picked = pick(run, request_data)
+    if isinstance(picked, Response):
+        return picked
+    wca_id, _ = picked
+    holders = _nr_holders()
 
     record = _current(run)
     if wca_id not in _nr_accepted_ids(record):

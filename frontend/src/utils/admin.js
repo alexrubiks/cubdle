@@ -16,5 +16,7 @@ async function call(url, options = {}) {
 
 export const fetchAdminStats = (period, date) => call(`${API_URLS.adminStats}?period=${period}&date=${date}`);
 export const fetchAdminUsers = (q = '') => call(`${API_URLS.adminUsers}?q=${encodeURIComponent(q)}`);
+export const fetchAdminTeams = () => call(API_URLS.adminTeams);
+export const clearTeamName = (id) => call(API_URLS.adminTeam(id), { method: 'DELETE' });
 export const updateAdminUser = (id, changes) =>
   call(API_URLS.adminUser(id), { method: 'PATCH', body: JSON.stringify(changes) });

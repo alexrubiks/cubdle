@@ -156,8 +156,8 @@ def repair(run):
     return True
 
 
-def guess(run, request_data):
-    """Joue une proposition (sans sauvegarder la partie). Renvoie la réponse HTTP sans la partie."""
+def pick(run, request_data):
+    """Vérifie une proposition sans la jouer : (élément, nom), ou la réponse HTTP d'erreur."""
     game = GAMES[run.game]
     try:
         guessed = game.model.objects.get(id=int(request_data.get(game.guess_param)))
@@ -166,6 +166,16 @@ def guess(run, request_data):
 
     if guessed.id in _used_ids(run):
         return Response({"error": game.repeated}, status=400)
+    return guessed, game.name(guessed)
+
+
+def guess(run, request_data):
+    """Joue une proposition (sans sauvegarder la partie). Renvoie la réponse HTTP sans la partie."""
+    game = GAMES[run.game]
+    picked = pick(run, request_data)
+    if isinstance(picked, Response):
+        return picked
+    guessed, _ = picked
 
     if run.awaiting_starter:
         setattr(run, game.starter_field, guessed)

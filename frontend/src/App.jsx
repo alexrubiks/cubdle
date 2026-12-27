@@ -175,7 +175,7 @@ export default function App() {
       <SideBlocks position="right" />
 
       <div className="flex-1 relative z-30">
-        <div className="w-full flex items-center justify-between px-4 pt-4 z-50">
+        <div className="account-row w-full flex items-center justify-between px-4 pt-4 z-50">
           {/* 🔥 Série : en haut à gauche de l'accueil (maj de décembre) */}
           <div>{location.pathname === '/' && isLaunched(today) && <StreakBadge key={today} />}</div>
           <AuthStatus user={user} onAccount={openMyProfile} />

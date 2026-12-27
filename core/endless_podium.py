@@ -118,8 +118,8 @@ def repair(run):
     return True
 
 
-def guess(run, request_data):
-    """Joue une proposition (sans sauvegarder la partie). Renvoie la réponse HTTP sans la partie."""
+def pick(run, request_data):
+    """Vérifie une proposition sans la jouer : (cubeur, nom), ou la réponse HTTP d'erreur."""
     cubeur = Cubeur.objects.filter(id=request_data.get("cubeur_id")) \
         if str(request_data.get("cubeur_id", "")).isdigit() else Cubeur.objects.none()
     cubeur = cubeur.first()
@@ -127,6 +127,15 @@ def guess(run, request_data):
         return Response({"error": "Cubeur introuvable."}, status=404)
     if cubeur.id in run.guesses:
         return Response({"error": "Ce cubeur a déjà été proposé."}, status=400)
+    return cubeur, _name(cubeur)
+
+
+def guess(run, request_data):
+    """Joue une proposition (sans sauvegarder la partie). Renvoie la réponse HTTP sans la partie."""
+    picked = pick(run, request_data)
+    if isinstance(picked, Response):
+        return picked
+    cubeur, _ = picked
 
     podium = _load(run.targets[-1])
     if cubeur.id not in podium.ids:

@@ -7,6 +7,7 @@ import {
   EndlessHeader, EndlessSearch, GameOver, GameTabs, Lives, Lobby, LoginScreen,
 } from './EndlessUI';
 import BadgeCelebration, { BadgeCatchUp } from './BadgeCelebration';
+import { historyRows, pastLevelRows, stackRows } from './gridRows';
 import { getParisToday } from '../../utils/dates';
 import { usePreference } from '../../utils/preferences';
 import { isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndless } from '../../utils/endless';
@@ -15,33 +16,12 @@ import { isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndles
  * Mode infini des jeux à grille (Cubeur, Compétition) : une suite de réponses à deviner,
  * la réponse trouvée devient la ligne de départ de la suivante. Règles : core/endless_grid.py.
  *
- * `config` : { game, columns, search, answerKey, login, labels, howTo } (cf. pages/InfiniteCubeur).
+ * `config` : { game, columns, search, answerKey, login, labels, howTo } (cf. components/endless/configs.jsx).
  */
 
 // Durées de l'enchaînement « réponse trouvée → niveau suivant » (ms)
 const FADE_AT = 1100;
 const NEXT_LEVEL_AT = 1700;
-
-// ─── Petits composants ──────────────────────────────────────────────────────
-
-export function EndlessNameCell({ guess, width = 'w-[10rem]' }) {
-  const style = guess.isFound
-    ? 'bg-cubdle-green'
-    : guess.isBase || guess.isStarter
-    ? 'bg-cubdle-yellow'
-    : 'bg-white';
-  const tag = guess.isStarter ? 'Starter' : guess.isBase ? 'Départ' : null;
-  return (
-    <div className={`relative h-12 ${width} ${style} border-4 border-black rounded-xl px-3 flex items-center min-w-0`}>
-      {tag && (
-        <span className="absolute -top-2 left-2 rounded bg-black px-1 font-title text-[0.5625rem] font-extrabold uppercase tracking-wide text-white">
-          {tag}
-        </span>
-      )}
-      <span className="font-body font-medium text-xs text-black truncate">{guess.name}</span>
-    </div>
-  );
-}
 
 // Hauteurs fixes de la grille (RubikCell h-12 + gap-y-1) pour placer le départ en bas de l'écran
 const ROW_H = 52;
@@ -55,47 +35,6 @@ const COMPACT_BELOW = 600;
 const SCROLLBAR_ALLOWANCE = 12;
 // Hauteur minimale de la zone de jeu (px)
 const MIN_GRID_HEIGHT = 160;
-
-/** Lignes d'un niveau, empilées vers le haut : réponse trouvée, propositions (récente en haut), départ en bas. */
-function stackRows(rows, level, prefix) {
-  const flagged = rows.map((r) => ({
-    ...r,
-    isBase: r.kind === 'base',
-    isStarter: r.kind === 'base' && level === 1,  // le départ du niveau 1, c'est le starter
-    isFound: r.kind === 'found',
-    key: `${prefix}-${level}-${r.kind}-${r.id}`,
-  }));
-  const found = flagged.filter((r) => r.isFound);
-  const base = flagged.filter((r) => r.isBase);
-  const guesses = flagged.filter((r) => !r.isFound && !r.isBase).reverse();
-  return [...found, ...guesses, ...base];
-}
-
-function levelLabel(level, detail = null) {
-  return { fullRow: true, key: `label-${level}`, className: 'pt-3 pb-1', content: (
-    <span className="font-body text-xs font-bold text-white/70">
-      Niveau {level}{detail ? ` · ${detail}` : ''}
-    </span>
-  ) };
-}
-
-/**
- * Lignes d'un niveau passé, sans son départ (doublon avec le réponse trouvée du niveau d'en dessous) :
- * nombre de lignes = nombre d'essais. Sauf au niveau 1, dont le départ est le starter :
- * il reste tout en bas de la pile, marqué « Starter ».
- */
-function pastLevelRows(rows, level, prefix, { dim, lost = false }) {
-  const kept = level === 1 ? rows : rows.filter((r) => r.kind !== 'base');
-  return [
-    levelLabel(level, lost ? 'perdu' : null),
-    ...stackRows(kept, level, prefix).map((r) => ({ ...r, dim })),
-  ];
-}
-
-/** Niveaux terminés, le plus récent en haut. */
-function historyRows(history, { dim = true } = {}) {
-  return [...history].reverse().flatMap((lvl) => pastLevelRows(lvl.rows, lvl.level, 'h', { dim }));
-}
 
 // ─── Page ───────────────────────────────────────────────────────────────────
 

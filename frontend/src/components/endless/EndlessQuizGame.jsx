@@ -5,6 +5,7 @@ import HowToPlayModal from '../ui/HowToPlayModal';
 import {
   EndlessHeader, EndlessSearch, GameOver, GameTabs, Lives, Lobby, LoginScreen,
 } from './EndlessUI';
+import PastLevels from './PastLevels';
 import BadgeCelebration, { BadgeCatchUp } from './BadgeCelebration';
 import { isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndless } from '../../utils/endless';
 
@@ -19,16 +20,6 @@ import { isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndles
  */
 
 const NEXT_LEVEL_AT = 1500; // temps d'affichage de la bonne réponse (ms)
-
-/** Niveaux passés, le plus récent en haut. */
-function PastLevels({ history, PastLevel }) {
-  if (history.length === 0) return null;
-  return (
-    <ol className="flex w-full max-w-md flex-col divide-y divide-white/20">
-      {[...history].reverse().map((level) => <li key={level.level} className="py-2"><PastLevel level={level} /></li>)}
-    </ol>
-  );
-}
 
 export default function EndlessQuizGame({ config }) {
   const { game, Question, Board, PastLevel } = config;

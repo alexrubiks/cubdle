@@ -19,7 +19,7 @@ from rest_framework.response import Response
 
 from core.dates import ARCHIVE_START, LAUNCH_DATE, parse_date, today as paris_today
 from core.leaderboards import GAME_SORT_ORDER, period_bounds, streaks_for_users
-from core.models import DailyProgress, EndlessPlayer, EndlessRun, Score, User
+from core.models import DailyProgress, EndlessPlayer, EndlessRun, OnlineTeam, Score, User
 from core import endless
 from core.endless import counted  # parties du mode infini commencées après le lancement
 from core.pseudo import validate_pseudo
@@ -330,3 +330,27 @@ def admin_user_update(request, pk):
     if fields:
         user.save(update_fields=fields)
     return Response(serialize_user(user, players=players))
+
+
+################################################################################
+#####  ÉQUIPES (Coopération en ligne)  #########################################
+################################################################################
+
+@api_view(["GET"])
+@admin_only
+def admin_teams(request):
+    """Équipes qui ont un nom, pour pouvoir en effacer un."""
+    teams = OnlineTeam.objects.exclude(name="").prefetch_related("members").order_by("name")
+    return Response([
+        {"id": t.id, "name": t.name, "members": sorted((u.pseudo for u in t.members.all()), key=str.casefold)}
+        for t in teams
+    ])
+
+
+@api_view(["DELETE"])
+@admin_only
+def admin_team_clear_name(request, pk):
+    """Efface le nom de l'équipe (ses parties restent au classement) ; il redevient libre."""
+    if not OnlineTeam.objects.filter(pk=pk).update(name="", name_key=None):
+        return Response({"error": "Équipe introuvable."}, status=404)
+    return Response({"cleared": True})

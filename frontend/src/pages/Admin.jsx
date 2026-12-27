@@ -6,7 +6,7 @@ import CubdleLogo from '../components/ui/CubdleLogo';
 import NotFound from './NotFound';
 import { GAMES } from '../utils/games';
 import { addDays, formatDateFr, getParisToday, ARCHIVE_START } from '../utils/dates';
-import { fetchAdminStats, fetchAdminUsers, updateAdminUser } from '../utils/admin';
+import { clearTeamName, fetchAdminStats, fetchAdminTeams, fetchAdminUsers, updateAdminUser } from '../utils/admin';
 import { endlessGame } from '../utils/endless';
 import { validatePseudo, PSEUDO_MAX_LENGTH } from '../utils/pseudo';
 
@@ -535,6 +535,43 @@ function PlayersTab({ onNotFound }) {
 }
 
 
+// ─── Équipes ────────────────────────────────────────────────────────────────
+
+/** Noms d'équipes de la Coopération en ligne, pour en effacer un (l'équipe et ses parties restent). */
+function TeamsTab({ onNotFound }) {
+  const [teams, setTeams] = useState(null);
+  const [asking, setAsking] = useState(null); // équipe dont on demande confirmation
+  useEffect(() => {
+    fetchAdminTeams().then(({ ok, data }) => (ok ? setTeams(data) : onNotFound()));
+  }, [onNotFound]);
+
+  const clear = async (id) => {
+    if (asking !== id) { setAsking(id); return; }
+    const { ok } = await clearTeamName(id);
+    if (ok) setTeams((list) => list.filter((t) => t.id !== id));
+    setAsking(null);
+  };
+
+  return (
+    <div className={`${CARD} flex flex-col gap-2`}>
+      {teams === null && <p className="py-4 text-center font-body text-sm text-black/50">Chargement...</p>}
+      {teams?.length === 0 && <p className="py-4 text-center font-body text-sm text-black/50">Aucune équipe n'a de nom.</p>}
+      {teams?.map((t) => (
+        <div key={t.id} className="flex items-center gap-3 rounded-xl border-2 border-black bg-white px-3 py-2 font-body">
+          <div className="min-w-0 flex-1">
+            <b className="block truncate text-sm">{t.name}</b>
+            <span className="text-xs text-black/60">{t.members.join(', ')}</span>
+          </div>
+          <button onClick={() => clear(t.id)} className={`min-h-10 shrink-0 rounded-lg border-2 border-black px-3 text-xs font-bold ${asking === t.id ? 'bg-cubdle-red' : 'bg-white'}`}>
+            {asking === t.id ? 'Confirmer' : 'Effacer le nom'}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+
 // ─── Page ───────────────────────────────────────────────────────────────────
 
 export default function Admin() {
@@ -552,8 +589,8 @@ export default function Admin() {
         </Link>
         <span className="font-body text-2xl text-white/80">Admin</span>
 
-        <div className="grid w-full max-w-sm grid-cols-2 gap-2.5">
-          {[['stats', 'Stats'], ['players', 'Joueurs']].map(([slug, label]) => (
+        <div className="grid w-full max-w-sm grid-cols-3 gap-2.5">
+          {[['stats', 'Stats'], ['players', 'Joueurs'], ['teams', 'Équipes']].map(([slug, label]) => (
             <button
               key={slug}
               onClick={() => setTab(slug)}
@@ -565,7 +602,9 @@ export default function Admin() {
         </div>
 
         <div className="w-full">
-          {tab === 'stats' ? <StatsTab onNotFound={hide} /> : <PlayersTab onNotFound={hide} />}
+          {tab === 'stats' && <StatsTab onNotFound={hide} />}
+          {tab === 'players' && <PlayersTab onNotFound={hide} />}
+          {tab === 'teams' && <TeamsTab onNotFound={hide} />}
         </div>
       </div>
     </div>
