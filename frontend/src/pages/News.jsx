@@ -14,7 +14,7 @@ export default function News() {
       <p className="text-center font-body text-sm text-white">
         {left > 0
           ? 'Touche une carte pour la découvrir, ou coche ce que tu connais déjà.'
-          : 'Tu as tout vu ! La liste reste ici si tu veux y revenir.'}
+          : 'Tu as tout vu !'}
       </p>
       <ul className="flex flex-col gap-3">
         {NEWS.map((n) => (
