@@ -302,6 +302,7 @@ def _found(state, player, room, now):
         player["lives"] += bonus
         seconds = max(CHRONO_MIN, state["settings"]["chrono"] - CHRONO_STEP * (state["round"] - 1))
         state["deadline"] = min(state["deadline"], _ms(now) + seconds * 1000)
+        online_bots.hurry(state, players, _ms(now))
         _event(state, "first", winner=player["id"], bonus=bonus,
                seconds=max(1, round((state["deadline"] - _ms(now)) / 1000)))
     if all(p["found"] for p in players):

@@ -26,15 +26,16 @@ BOTS = (
 )
 
 # Versus : délais (ms) avant la 1re réponse et entre deux réponses ; chance que la réponse soit bonne
-# pour le plus fort, et ce que perd chacun des suivants.
+# pour le plus fort, et ce que perd chacun des suivants ; chance du plus fort de trouver à temps quand
+# le chrono de la Battle Royale est lancé, quelle que soit sa durée.
 # Coopération : temps mort (s) avant une proposition ; chance qu'elle soit bonne ; chance de voter oui
 # à une bonne et à une mauvaise réponse.
-Level = namedtuple("Level", "first next best step idle good yes_right yes_wrong")
+Level = namedtuple("Level", "first next best step rush idle good yes_right yes_wrong")
 LEVELS = {
-    "easy": Level((8_000, 50_000), (1_500, 9_000), 0.60, 0.05, 12, 0.35, 0.70, 0.70),
-    "normal": Level((6_000, 30_000), (1_500, 7_000), 0.80, 0.04, 9, 0.50, 0.80, 0.50),
-    "hard": Level((4_000, 18_000), (1_000, 4_000), 0.92, 0.03, 6, 0.75, 0.95, 0.25),
-    "extreme": Level((2_000, 9_000), (500, 2_000), 0.98, 0.01, 4, 0.95, 1, 0.05),
+    "easy": Level((8_000, 50_000), (1_500, 9_000), 0.60, 0.05, 0.45, 12, 0.35, 0.70, 0.70),
+    "normal": Level((6_000, 30_000), (1_500, 7_000), 0.80, 0.04, 0.70, 9, 0.50, 0.80, 0.50),
+    "hard": Level((4_000, 18_000), (1_000, 4_000), 0.92, 0.03, 0.90, 6, 0.75, 0.95, 0.25),
+    "extreme": Level((2_000, 9_000), (500, 2_000), 0.98, 0.01, 1, 4, 0.95, 1, 0.05),
 }
 DEFAULT_LEVEL = "normal"
 
@@ -48,6 +49,11 @@ def is_test(room):
 
 def is_bot(user_id):
     return user_id < 0
+
+
+def _odds(level, player, best):
+    """Le 1er joueur simulé est le plus fort, le 9e le plus faible."""
+    return best - level.step * (-player["id"] - 1)
 
 
 def _level(settings):
@@ -79,6 +85,24 @@ def plan_round(state, ms):
     for player in state["players"]:
         if is_bot(player["id"]):
             player["next"] = ms + random.randint(*_level(state["settings"]).first)
+            player["fate"] = None  # sort décidé par le chrono (cf. hurry)
+
+
+def hurry(state, players, ms):
+    """
+    Battle Royale, le chrono vient d'être lancé : chacun tente sa chance avant la fin, et trouve ou non.
+    Sans ça, avec un chrono court, presque aucun n'aurait encore essayé.
+    """
+    level = _level(state["settings"])
+    for player in players:
+        if not is_bot(player["id"]) or player["found"]:
+            continue
+        start = max(ms, player["blocked_until"])
+        left = state["deadline"] - start
+        if left <= 0:
+            continue
+        player["fate"] = random.random() < _odds(level, player, level.rush)
+        player["next"] = start + int(left * random.uniform(0.15, 0.95))
 
 
 def _skippers(state, players):
@@ -105,7 +129,10 @@ def versus_step(state, players, ms, found, missed):
         state["skip_at"] = ms + SKIP_MS
         return
     for player in _answering(players, ms)[:1]:
-        if random.random() < level.best - level.step * (-player["id"] - 1):
+        good = player["fate"]
+        if good is None:
+            good = random.random() < _odds(level, player, level.best)
+        if good:
             found(player)
         else:
             missed(player)

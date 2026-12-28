@@ -1,7 +1,7 @@
 """Jeu en ligne : mode test (joueurs simulés)."""
 from unittest.mock import patch
 
-from core.models import OnlineMember, OnlineTeam, TeamRun, User
+from core.models import NationalRecord, OnlineMember, OnlineRoom, OnlineTeam, TeamRun, User
 from core.online_bots import LEVELS, TEST_CODE
 from core.tests.test_online_games import OnlineGameCase
 
@@ -77,6 +77,22 @@ class BotVersusTests(BotCase):
             seconds[level] = (self.now - start).total_seconds()
             self.act(0, "lobby")
         self.assertLess(seconds["extreme"], seconds["easy"])
+
+    def test_bots_hurry_when_the_clock_starts(self):
+        found = {}
+        for level in ("easy", "extreme"):
+            total = 0
+            for _ in range(6):
+                with patch.dict("core.online_bots.LEVELS", {level: LEVELS[level]._replace(first=(90_000, 90_000))}):
+                    self.launch(1, type="battle", games=["nr"], lives=10, chrono=5, bots=level)
+                    wca_id = NationalRecord.objects.get(id=OnlineRoom.objects.get(code=TEST_CODE).versus["targets"]["nr"][-1]).wca_id
+                    self.act(0, "guess", round=1, wca_id=wca_id)
+                    data = self.play(lambda d: d["game"]["round"] == 2, step=0.4)
+                total += sum(p["lives"] == 10 for p in data["game"]["players"][1:])
+                self.clients[0].post("/api/online/leave/")
+            found[level] = total / 6
+        self.assertGreater(found["extreme"], 8)
+        self.assertTrue(0 < found["easy"] < 5, found)
 
     def test_bots_follow_a_skip(self):
         with patch.dict("core.online_bots.LEVELS", normal=LEVELS["normal"]._replace(first=(90_000, 90_000))):
