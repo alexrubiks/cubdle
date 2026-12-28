@@ -3,7 +3,8 @@ Jeu en ligne — Versus : tout le monde cherche la même réponse, chacun de son
 
 - Course : le premier à trouver gagne la manche ; victoire à `target` manches. On peut passer la
   manche quand plus de la moitié le demande.
-- Battle Royale : le premier à trouver regagne une vie et lance le chrono ; ceux qui ne trouvent pas
+- Battle Royale : le premier à trouver lance le chrono, et la première moitié des joueurs à trouver
+  (3 sur 7, 4 sur 8) regagne une vie, sauf en duel ; ceux qui ne trouvent pas
   à temps perdent 2 vies. Trouver à temps ne coûte jamais de vie. Le chrono raccourcit à chaque
   manche. Le dernier en vie gagne.
 - Une erreur bloque quelques secondes, de plus en plus longtemps, jusqu'à la fin de la manche.
@@ -143,7 +144,7 @@ def _next_round(state, now):
         return False
     state.update(started=_ms(now), deadline=_ms(now) + ROUND_MS, first=None, skips=[])
     for player in state["players"]:
-        player.update(guesses=[], errors=0, blocked_until=0, found=False)
+        player.update(guesses=[], errors=0, blocked_until=0, found=False, bonus=False)
     online_bots.plan_round(state, _ms(now))
     return True
 
@@ -295,15 +296,17 @@ def _found(state, player, room, now):
         return
 
     players = active(state)
+    # La première moitié à trouver regagne une vie. En duel, plus de vie à regagner.
+    place = sum(p["found"] for p in players)
+    if len(players) > 2 and place <= len(players) // 2 and player["lives"] < state["settings"]["lives"]:
+        player["lives"] += 1
+        player["bonus"] = True
     if state["first"] is None:
         state["first"] = player["id"]
-        # En duel, plus de vie à regagner
-        bonus = len(players) > 2 and player["lives"] < state["settings"]["lives"]
-        player["lives"] += bonus
         seconds = max(CHRONO_MIN, state["settings"]["chrono"] - CHRONO_STEP * (state["round"] - 1))
         state["deadline"] = min(state["deadline"], _ms(now) + seconds * 1000)
         online_bots.hurry(state, players, _ms(now))
-        _event(state, "first", winner=player["id"], bonus=bonus,
+        _event(state, "first", winner=player["id"], bonus=player.get("bonus", False),
                seconds=max(1, round((state["deadline"] - _ms(now)) / 1000)))
     if all(p["found"] for p in players):
         _end_round(state, room, now)
@@ -378,7 +381,7 @@ def serialize(room, user, present, now):
         "winner": state["winner"],
         "players": [
             {
-                "user_id": p["id"], "pseudo": p["pseudo"], "avatar": p["avatar"], "wins": p["wins"], "lives": p["lives"], "found": p["found"],
+                "user_id": p["id"], "pseudo": p["pseudo"], "avatar": p["avatar"], "wins": p["wins"], "lives": p["lives"], "found": p["found"], "bonus": p.get("bonus", False),
                 "errors": p["errors"], "out": p["out"], "left": p["left"],
                 "blocked_ms": max(0, p["blocked_until"] - ms),
             }

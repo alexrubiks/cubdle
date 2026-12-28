@@ -198,7 +198,7 @@ export default function VersusGame({ room, act, onQuit }) {
             </div>
           )}
           {canPlay && waiting && <QueuedAnswer name={waiting.name} onCancel={() => setQueued(null)} />}
-          {!over && active && mine.found && <p className="text-center font-title text-lg font-extrabold text-white">Trouvé ! Les autres cherchent encore.</p>}
+          {!over && active && mine.found && <p className="text-center font-title text-lg font-extrabold text-white">{mine.bonus ? 'Trouvé, +1 vie\u00a0!' : 'Trouvé\u00a0!'} Les autres cherchent encore.</p>}
           {!over && !active && (
             <p className="text-center font-body text-white">
               {mine ? 'Tu es éliminé·e : tu regardes la fin de la partie.' : 'Tu regardes la partie : tu joueras à la prochaine.'}

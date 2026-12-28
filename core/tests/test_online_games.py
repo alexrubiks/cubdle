@@ -423,6 +423,18 @@ class VersusTests(OnlineGameCase):
         self.assertEqual(self.lives(), [5, 4, 3])
         self.assertEqual(self.game(0)["time_left"], 18000)  # 2 s de moins à chaque manche
 
+    def test_battle_first_half_to_find_gets_a_life(self):
+        for players, winners in ((3, 1), (4, 2), (7, 3), (8, 4)):
+            with self.subTest(players=players):
+                self.launch(players, type="battle", lives=5, games=["nr"])
+                self.end_by_timeout(players)           # tout le monde passe à 3 vies
+                answer = self.right()
+                for i in range(players):
+                    self.guess(i, answer)
+                self.assertEqual(self.lives(), [4] * winners + [3] * (players - winners))
+                for i in range(players):
+                    self.clients[i].post("/api/online/leave/")
+
     def test_battle_finding_in_time_never_costs_a_life(self):
         self.launch(3, type="battle", lives=5, games=["nr"])
         answer = self.right()
