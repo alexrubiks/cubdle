@@ -25,7 +25,11 @@ function lanes(players, me) {
   return [...others.slice(0, half).map((p) => p.user_id), me, ...others.slice(half).map((p) => p.user_id)];
 }
 
-/** Battle Royale : tout le monde vole vers la droite, on reste au centre. Les autres sont devant ou derrière selon leurs vies. */
+/**
+ * Battle Royale : tout le monde vole vers la droite, on reste au centre. Les autres sont devant ou derrière
+ * selon leurs vies. Au fil des éliminations, la caméra se resserre : le couloir d'un éliminé se referme,
+ * et ceux des survivants (cubes et noms compris) grandissent.
+ */
 function drawBattle(c, s, { W, H, t, dt, still }) {
   const { game, me, order, anim, short, scene } = s;
   const byId = Object.fromEntries(game.players.map((p) => [p.user_id, p]));
@@ -33,8 +37,16 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
   const out = !mine || mine.out !== null;
   const maxLives = game.settings.lives;
   const margin = marginOf(H);
-  const lane = (H - 2 * margin) / order.length;
-  const many = order.length > 6;
+  const big = W > BIG;
+  // open : 1 = couloir ouvert, 0 = refermé, une fois le cube écrasé
+  order.forEach((id) => {
+    const a = anim[id];
+    const crashed = byId[id].out !== null && a.crashAt !== undefined && t - a.crashAt > CRASH_MS;
+    a.open = ease(a.open ?? 1, crashed ? 0 : 1, 500, dt);
+  });
+  const lanesLeft = Math.max(1, order.reduce((sum, id) => sum + anim[id].open, 0));
+  const lane = (H - 2 * margin) / lanesLeft;
+  const zoom = 1 + 0.5 * (1 - lanesLeft / order.length);
 
   scene.speed = ease(scene.speed, out ? 0.8 : mine.found ? 2.2 : 1.25, 300, dt);
   if (!still) scene.offset += dt * scene.speed * 0.12;
@@ -42,17 +54,25 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
 
   const best = Math.max(1, ...game.players.filter((p) => p.out === null).map((p) => p.lives));
   scene.center = ease(scene.center ?? maxLives, out ? best : mine.lives, 650, dt);
-  const step = Math.min(W > BIG ? 90 : 36, (W / 2 - 34) / Math.max(1, maxLives - 1));
+  // Plus les survivants ont des vies proches, plus leurs écarts se voient
+  const alive = game.players.filter((p) => p.out === null).map((p) => p.lives);
+  const behind = Math.max(1, scene.center - Math.min(...alive, scene.center));
+  const ahead = Math.max(1, Math.max(...alive, scene.center) - scene.center);
+  const target = Math.min((big ? 90 : 36) * zoom, (W / 2 - 34) / behind, (W / 2 - (big ? 170 : 80)) / ahead);
+  scene.step = ease(scene.step ?? target, target, 500, dt);
+  const { step } = scene;
 
-  order.forEach((id, i) => {
+  let top = margin;
+  order.forEach((id) => {
     const p = byId[id];
     const a = anim[id];
     const isMe = id === me;
-    const z = isMe ? Math.min(W > BIG ? 46 : 34, lane * 1.35) : Math.min(W > BIG ? 34 : 24, lane * 0.98);
+    const z = isMe ? Math.min((big ? 46 : 34) * zoom, lane * 1.35) : Math.min((big ? 34 : 24) * zoom, lane * 0.98);
     const locked = p.blockedUntil > t && !p.found;
     a.lives = ease(a.lives ?? maxLives, p.lives, 260, dt);
     a.lag = ease(a.lag ?? 0, locked ? 1 : 0, 220, dt);
-    let y = margin + lane * (i + 0.5);
+    let y = top + lane * a.open * 0.5;
+    top += lane * a.open;
     let x = W / 2 + (a.lives - scene.center - a.lag * 0.55) * step;
     if (!still) {
       x += Math.sin(t * 0.0022 + id * 2.1) * 2.5;
@@ -62,11 +82,12 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
     if (p.out !== null) {
       a.crashAt ??= t;
       a.crashX ??= x;
+      a.crashY ??= y;
       const u = (t - a.crashAt) / CRASH_MS;
       if (u < 1) {
         const fall = u * u;
         const fx = a.crashX + (14 - a.crashX) * fall;
-        const fy = y + (H - 14 - y) * fall;
+        const fy = a.crashY + (H - 14 - a.crashY) * fall;
         drawFlame(c, fx, fy, z, t, 0.25 * (1 - u), id, true);
         drawCube(c, p.avatar, fx, fy, z, { rotation: -u * 7 });
       } else if (u < 1.5) drawCrash(c, p.avatar, H, z, (u - 1) * 2);
@@ -96,12 +117,12 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
       c.fill();
       c.globalAlpha = 1;
     }
-    c.font = `700 ${fontSize(W > BIG ? 14 : many ? 10 : 12, isMe ? 99 : lane)}px ${FONT}`;
+    c.font = `700 ${fontSize((big ? 14 : lanesLeft > 6 ? 10 : 12) * zoom, isMe ? 99 : lane)}px ${FONT}`;
     c.textBaseline = 'middle';
     c.lineWidth = lane < 12 ? 2 : 3;
     c.strokeStyle = '#000a';
     c.fillStyle = p.found ? '#b8ff9c' : '#fff';
-    const label = `${p.found ? '✓ ' : ''}${W > BIG ? p.pseudo : short[id]}`;
+    const label = `${p.found ? '✓ ' : ''}${big ? p.pseudo : short[id]}`;
     c.strokeText(label, x + z / 2 + 5, y);
     c.fillText(label, x + z / 2 + 5, y);
   });
@@ -189,6 +210,7 @@ export default function VersusStage({ game, me, mini, children }) {
     game.players.forEach((p) => {
       const a = anim[p.user_id] ??= { hitAt: -1e9 };
       const old = before?.game.players.find((q) => q.user_id === p.user_id);
+      if (!old && p.out !== null) Object.assign(a, { crashAt: -1e9, open: 0 }); // page rechargée : déjà éliminé
       if (old && (p.lives < old.lives || (p.errors > old.errors && game.round === before.game.round))) a.hitAt = now;
     });
     const round = game.game && game.round !== before?.game.round;
