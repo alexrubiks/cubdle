@@ -4,8 +4,8 @@ Jeu en ligne — Versus : tout le monde cherche la même réponse, chacun de son
 - Course : le premier à trouver gagne la manche ; victoire à `target` manches. On peut passer la
   manche quand plus de la moitié le demande.
 - Battle Royale : le premier à trouver regagne une vie et lance le chrono ; ceux qui ne trouvent pas
-  à temps perdent 2 vies. Si tout le monde trouve, le dernier perd 1 vie. Le chrono raccourcit à
-  chaque manche. Le dernier en vie gagne.
+  à temps perdent 2 vies. Trouver à temps ne coûte jamais de vie. Le chrono raccourcit à chaque
+  manche. Le dernier en vie gagne.
 - Une erreur bloque quelques secondes, de plus en plus longtemps, jusqu'à la fin de la manche.
 
 La partie tient dans room.versus (JSON), modifié salon verrouillé : les réponses sont donc traitées une
@@ -29,7 +29,6 @@ LOCK_GRACE_MS = 300
 CHRONO_STEP = 2           # le chrono perd 2 s par manche
 CHRONO_MIN = 5
 MISS_LIVES = 2
-LAST_LIVES = 1
 
 # Niveau du mode infini joué à la manche N : (premier niveau, pas). None : tout peut tomber.
 LEVELS = {"easy": (1, 1), "normal": (1, 3), "hard": (15, 3), "extreme": None}
@@ -142,7 +141,7 @@ def _next_round(state, now):
     state["round"] += 1
     if not _draw(state):
         return False
-    state.update(started=_ms(now), deadline=_ms(now) + ROUND_MS, first=None, last=None, skips=[])
+    state.update(started=_ms(now), deadline=_ms(now) + ROUND_MS, first=None, skips=[])
     for player in state["players"]:
         player.update(guesses=[], errors=0, blocked_until=0, found=False)
     return True
@@ -174,16 +173,12 @@ def _finish(state, winner, room):
 
 def _end_round(state, room, now, passed=False):
     summary = {"answer": _answer(state), "round": state["round"], "winner": state["first"], "passed": passed,
-               "last": None, "gone": [], "sudden": False}
+               "gone": [], "sudden": False}
     players = active(state)
     if is_battle(state) and len(players) > 1:
-        missed = [p for p in players if not p["found"]]
-        for player in missed:
-            player["lives"] -= MISS_LIVES
-        if not missed:  # le dernier perd quand même une vie : il se passe quelque chose à chaque manche
-            last = next(p for p in players if p["id"] == state["last"])
-            last["lives"] -= LAST_LIVES
-            summary["last"] = last["id"]
+        for player in players:
+            if not player["found"]:
+                player["lives"] -= MISS_LIVES
         dead = [p for p in players if p["lives"] <= 0]
         if len(dead) == len(players):  # tous éliminés ensemble : mort subite
             for player in dead:
@@ -278,7 +273,6 @@ def _guess(state, player, data, room, now):
         return  # il reste des places à trouver
 
     player["found"] = True
-    state["last"] = player["id"]
     if not is_battle(state):
         state["first"] = player["id"]
         player["wins"] += 1

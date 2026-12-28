@@ -26,7 +26,7 @@ export const CHOICES = {
   type: ['race', 'battle'],
   difficulty: ['easy', 'normal', 'hard', 'extreme'],
   lives: range(3, 10),
-  chrono: range(10, 30, 5),
+  chrono: range(5, 30, 5),
   target: range(2, 10),
   hints: [false, true],
 };

@@ -26,7 +26,6 @@ function eventText(event, me, names) {
     if (event.winner === null) parts.push('Personne n\'a trouvé');
     else parts.push(mine(event.winner) ? 'Tu gagnes la manche' : `${names[event.winner]} gagne la manche`);
   }
-  if (event.last !== null) parts.push(mine(event.last) ? 'Tu es dernier : -1 vie' : `${names[event.last]} dernier : -1 vie`);
   if (event.sudden) parts.push('Mort subite !');
   if (event.gone.some(mine)) parts.push('Tu es éliminé·e !');
   else if (gone.length) parts.push(`${joinList(gone)} éliminé·e${gone.length > 1 ? 's' : ''}`);

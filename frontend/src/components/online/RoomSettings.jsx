@@ -11,7 +11,7 @@ function Rules({ mode, type }) {
   if (mode === 'coop') {
     text = "Comme le mode infini solo, avec des vies communes. Une réponse part quand plus de la moitié du groupe l'a validée.";
   } else if (type === 'battle') {
-    text = 'Tout le monde cherche la même réponse. Une erreur te bloque quelques secondes, de plus en plus longtemps. Le premier à trouver regagne 1 vie et lance le chrono : ceux qui ne trouvent pas à temps perdent 2 vies. Si tout le monde trouve, le dernier perd 1 vie. Le chrono raccourcit à chaque manche.';
+    text = 'Tout le monde cherche la même réponse. Une erreur te bloque quelques secondes, de plus en plus longtemps. Le premier à trouver regagne 1 vie et lance le chrono : ceux qui ne trouvent pas à temps perdent 2 vies. Le chrono raccourcit à chaque manche.';
   }
   return <p className="font-body text-sm leading-snug">{text}</p>;
 }

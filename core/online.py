@@ -39,7 +39,7 @@ VERSUS_CHOICES = {
     "type": ("race", "battle"),
     "difficulty": ("easy", "normal", "hard", "extreme"),
     "lives": tuple(range(3, 11)),
-    "chrono": (10, 15, 20, 25, 30),
+    "chrono": (5, 10, 15, 20, 25, 30),
     "target": tuple(range(2, 11)),
     "hints": (True, False),
 }
