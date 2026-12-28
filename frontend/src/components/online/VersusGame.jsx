@@ -116,11 +116,11 @@ function QueuedAnswer({ name, onCancel }) {
   );
 }
 
-function RoundBar({ game, mine, hint }) {
+function RoundBar({ game, mine, found, hint }) {
   const seconds = useSecondsLeft(game.endsAt) ?? 0;
   const battle = game.settings.type === 'battle';
   return (
-    <div className={`flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border-4 border-black px-4 py-2 transition-colors duration-300 ${mine?.found ? 'bg-cubdle-green' : 'bg-[#FDFBD4]'}`}>
+    <div className={`flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border-4 border-black px-4 py-2 transition-colors duration-300 ${found ? 'bg-cubdle-green' : 'bg-[#FDFBD4]'}`}>
       <div className="flex min-w-0 flex-col">
         <span className="font-title text-lg font-extrabold leading-tight max-[425px]:text-base">Manche {game.round}</span>
         <span className="font-body text-[13px] leading-tight">
@@ -131,11 +131,18 @@ function RoundBar({ game, mine, hint }) {
         {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
       </span>
       {mine && (battle
-        ? <Lives lives={mine.lives} max={game.settings.lives} lostAt={game.round} />
+        ? <Lives lives={mine.lives} max={game.settings.lives} lostAt={`l${mine.lives}`} />
         : <b className="shrink-0 font-title text-lg" aria-label={`${mine.wins} manches gagnées sur ${game.settings.target}`}>{mine.wins} / {game.settings.target}</b>)}
     </div>
   );
 }
+
+/** Essais de la manche qui vient de finir, avec la réponse de ceux qui ont trouvé à l'instant. */
+const withLastAnswers = (players, event) => players.map((p) => (
+  p.found || !event.found?.includes(p.user_id)
+    ? p
+    : { ...p, found: true, tries: p.tries && [...p.tries, { name: event.answer, good: true }] }
+));
 
 /** Versus : une partie en cours, puis son écran de fin. */
 export default function VersusGame({ room, act, onQuit }) {
@@ -143,7 +150,15 @@ export default function VersusGame({ room, act, onQuit }) {
   const me = room.players.find((p) => p.is_me)?.user_id;
   const over = game.status !== 'play';
   const [last, setLast] = useState(game);   // la dernière manche reste affichée pendant l'arrivée du vainqueur
-  if (!over && last !== game) setLast(game);
+  // Débrief : la manche finie reste affichée jusqu'au départ de la suivante, le même pour tous
+  const [started, setStarted] = useState(game.round);
+  const debrief = !over && game.round !== started;
+  if (!over && !debrief && last !== game) setLast(game);
+  useEffect(() => {
+    if (!debrief) return undefined;
+    const timer = setTimeout(() => setStarted(game.round), Math.max(0, (game.startsAt ?? 0) - performance.now()));
+    return () => clearTimeout(timer);
+  }, [debrief, game.round, game.startsAt]);
   const [done, setDone] = useState(over); // page rechargée après la partie : directement l'écran de fin
   const keyboardOpen = useKeyboardOpen(); // la bande se réduit pour lui laisser la place
   const [firstEvent] = useState(game.event?.id); // page rechargée : on ne remontre pas l'ancien message
@@ -177,7 +192,7 @@ export default function VersusGame({ room, act, onQuit }) {
 
   if (over && done) return <VersusOver room={room} act={act} me={me} onQuit={onQuit} />;
 
-  const round = over ? last : game;
+  const round = over || debrief ? last : game;
   const mine = game.players.find((p) => p.user_id === me);
   const active = Boolean(mine) && mine.out === null && !mine.left;
   const race = game.settings.type === 'race';
@@ -186,7 +201,8 @@ export default function VersusGame({ room, act, onQuit }) {
   const missed = event?.kind === 'round' && Boolean(event.answer) && event.found?.includes(me) === false;
   const { board } = round;
   const config = ENDLESS_CONFIGS[round.game];
-  const canPlay = active && !mine.found && !over;
+  const found = debrief ? Boolean(game.event?.found?.includes(me)) : Boolean(mine?.found);
+  const canPlay = active && !found && !over && !debrief;
 
   const guess = (item) => {
     const next = { round: game.round, name: config.search.name(item), answer: answerOf(config, item) };
@@ -204,13 +220,13 @@ export default function VersusGame({ room, act, onQuit }) {
 
   return (
     <div className="flex flex-col items-center pb-10">
-      <VersusStage game={game} me={me} mini={keyboardOpen}>
+      <VersusStage game={game} shownRound={round.round} me={me} mini={keyboardOpen}>
         {event && <StageMessage key={event.id} text={eventText(event, me, shortNames(game.players), missed)} ms={over ? 4000 : 3600} />}
       </VersusStage>
       {missed && <BigAnswer key={event.id} answer={event.answer} />}
       {board && (
         <div className="mt-7 flex w-full flex-col items-center gap-3 px-5">
-          <RoundBar game={round} mine={mine} hint={canPlay && typeof board.hint === 'string' ? board.hint : ''} />
+          <RoundBar game={round} mine={mine} found={found} hint={canPlay && typeof board.hint === 'string' ? board.hint : ''} />
           {config.Question && <config.Question question={board.question} />}
           {/* Le champ reste là quand on a trouvé : on garde la main (et le clavier) pour la manche suivante */}
           {active && !over && (
@@ -218,9 +234,9 @@ export default function VersusGame({ room, act, onQuit }) {
               <EndlessSearch
                 source={config.search}
                 excludeIds={board.exclude_ids ?? []}
-                blocked={mine.found}
-                idle={mine.found ? 'Manche suivante dans un instant…' : ''}
-                resetKey={game.round}
+                blocked={found || debrief}
+                idle={found || debrief ? 'Manche suivante dans un instant…' : ''}
+                resetKey={round.round}
                 onPick={guess}
                 onFocus={() => { if (phone()) window.scrollTo(0, 0); }}
               >
@@ -241,11 +257,12 @@ export default function VersusGame({ room, act, onQuit }) {
                 ? <GridBoard config={config} run={{ ...board, round: round.round }} starter={board.base_is_starter} />
                 : <QuizBoard config={config} run={board} />}
             </div>
-          ) : <SpectatorView key={round.round} players={round.players} />}
+          ) : <SpectatorView key={round.round} players={debrief ? withLastAnswers(round.players, game.event) : round.players} />}
           <div className="mt-1.5 flex flex-wrap justify-center gap-2.5">
-            {race && canPlay && (
+            {race && active && !over && !found && (
               <button
                 type="button"
+                disabled={debrief}
                 aria-pressed={game.skipping}
                 onMouseDown={(e) => e.preventDefault()} // on reste dans le champ
                 onClick={() => act('skip', { round: game.round, on: !game.skipping })}

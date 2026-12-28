@@ -194,9 +194,10 @@ function drawRace(c, s, { W, H, t, dt }) {
 
 /**
  * Bande animée en haut du Versus. `mini` : plus basse pendant la saisie sur téléphone, avec toujours tous les joueurs.
+ * `shownRound` : manche affichée (en retard sur `game` pendant le débrief), son titre s'affiche quand elle change.
  * `game` : dernier état reçu ; tout le reste (positions, secousses, crash) est calculé image par image.
  */
-export default function VersusStage({ game, me, mini, children }) {
+export default function VersusStage({ game, shownRound, me, mini, children }) {
   const canvas = useRef(null);
   const [decor] = usePreference('versusDecor');
   const battle = game.settings.type === 'battle';
@@ -213,9 +214,9 @@ export default function VersusStage({ game, me, mini, children }) {
       if (!old && p.out !== null) Object.assign(a, { crashAt: -1e9, open: 0 }); // page rechargée : déjà éliminé
       if (old && (p.lives < old.lives || (p.errors > old.errors && game.round === before.game.round))) a.hitAt = now;
     });
-    const round = game.game && game.round !== before?.game.round;
+    const round = game.game && shownRound !== before?.shownRound;
     scene.current = {
-      game, me, decor, anim,
+      game, shownRound, me, decor, anim,
       order: before?.order ?? lanes(game.players, me),
       short: shortNames(game.players),
       title: round ? endlessGame(game.game).label : before?.title,
@@ -223,7 +224,7 @@ export default function VersusStage({ game, me, mini, children }) {
       scene: before?.scene ?? { sky: makeSky(), speed: 1, offset: 0, center: null, overAt: 0 },
     };
     if (game.winner && !scene.current.scene.overAt) scene.current.scene.overAt = now;
-  }, [game, me, decor]);
+  }, [game, shownRound, me, decor]);
 
   useEffect(() => {
     const el = canvas.current;

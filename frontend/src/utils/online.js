@@ -94,6 +94,7 @@ function received(room, history) {
     game = {
       ...game,
       endsAt: at(game.time_left),
+      startsAt: at(game.starts_in),  // Versus : fin du débrief de la manche précédente
       // Coopération : l'historique n'est envoyé qu'une fois par niveau
       ...(game.history === null ? { history } : {}),
       ...(room.mode === 'versus'

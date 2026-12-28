@@ -22,6 +22,7 @@ from core.online_base import GRID_GAMES, OnlineError, majority, pick, play
 from core.profiles import cube_of
 
 ROUND_MS = 120_000
+DEBRIEF_MS = 1_000        # entre deux manches : au moins une demi-seconde à l'écran, vu la synchro toutes les 0,5 s
 GRACE_MS = 500            # tolérance pour les réponses envoyées sur le fil
 LOCK_FIRST_MS = 2_000     # blocage après la 1re erreur de la manche…
 LOCK_STEP_MS = 1_000      # … et 1 s de plus à chaque erreur
@@ -139,14 +140,16 @@ def start(room, members, now):
     room.versus = state
 
 
-def _next_round(state, now):
+def _next_round(state, now, wait=0):
+    """Manche suivante. `wait` (ms) : débrief de la précédente, la nouvelle ne se montre qu'après."""
     state["round"] += 1
     if not _draw(state):
         return False
-    state.update(started=_ms(now), deadline=_ms(now) + ROUND_MS, first=None, skips=[])
+    start = _ms(now) + wait
+    state.update(started=start, deadline=start + ROUND_MS, first=None, skips=[])
     for player in state["players"]:
         player.update(guesses=[], errors=0, blocked_until=0, found=False, bonus=False, tries=[])
-    online_bots.plan_round(state, _ms(now))
+    online_bots.plan_round(state, start)
     return True
 
 
@@ -196,7 +199,7 @@ def _end_round(state, room, now, passed=False):
 
     _event(state, "round", **summary)
     winner = _winner(state)
-    if winner or not active(state) or not _next_round(state, now):
+    if winner or not active(state) or not _next_round(state, now, DEBRIEF_MS):
         _finish(state, winner, room)
 
 
@@ -418,6 +421,7 @@ def serialize(room, user, present, now):
     return {
         **data,
         "game": state["game"],
+        "starts_in": max(0, state["started"] - ms),
         "time_left": max(0, state["deadline"] - ms),
         "hurry": is_battle(state) and state["first"] is not None,
         "skips": votes,

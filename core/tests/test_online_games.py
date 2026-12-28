@@ -437,6 +437,16 @@ class VersusTests(OnlineGameCase):
         self.assertEqual((self.lives(), self.state["round"]), ([3, 4, 4, 4], 3))
         self.assertEqual(self.state["event"]["bonus"], [self.users[i].id for i in (1, 2, 3)])
 
+    def test_short_debrief_between_rounds(self):
+        self.launch(2, type="race", games=["nr"])
+        self.assertEqual(self.game()["starts_in"], 0)
+        self.guess(0, self.right())
+        game = self.game(1)
+        self.assertEqual((game["round"], game["starts_in"], game["time_left"]), (2, 1000, 121000))
+        self.wait(1, 0, 1)
+        game = self.game(1)
+        self.assertEqual((game["starts_in"], game["time_left"]), (0, 120000))
+
     def test_battle_finding_in_time_never_costs_a_life(self):
         self.launch(3, type="battle", lives=5, games=["nr"])
         answer = self.right()
