@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import PlayerCube from '../profile/PlayerCube';
+import { useUser } from '../../utils/userContext';
 
-/** Joueurs du salon. Le créateur peut en retirer un : la croix demande une confirmation. */
+/** Joueurs du salon : un clic ouvre le profil. Le créateur peut en retirer un : la croix demande une confirmation. */
 export default function PlayerList({ players, canKick, onKick }) {
   const [asking, setAsking] = useState(null);
+  const { openProfile } = useUser();
 
   useEffect(() => {
     if (asking === null) return undefined;
@@ -25,8 +27,15 @@ export default function PlayerList({ players, canKick, onKick }) {
     <ul className="m-0 flex list-none flex-col p-0">
       {players.map((p) => (
         <li key={p.user_id} className={`flex min-h-[34px] items-center gap-2 font-body text-sm font-bold ${p.connected ? '' : 'opacity-40'}`}>
-          <PlayerCube cube={p.avatar} size={26} />
-          <span className="truncate">{p.pseudo}</span>
+          <button
+            type="button"
+            disabled={p.user_id < 0} // joueur simulé : pas de profil
+            onClick={() => openProfile(p.user_id)}
+            className="flex min-h-[34px] min-w-0 items-center gap-2 text-left enabled:hover:underline"
+          >
+            <PlayerCube cube={p.avatar} size={26} />
+            <span className="truncate">{p.pseudo}</span>
+          </button>
           {p.is_host && <span role="img" aria-label="Créateur du salon" title="Créateur du salon">👑</span>}
           {p.wins > 0 && <span className="ml-auto shrink-0 text-[13px] font-medium">{p.wins} 🏆</span>}
           {canKick && !p.is_me && (
