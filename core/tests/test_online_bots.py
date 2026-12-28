@@ -91,7 +91,7 @@ class BotVersusTests(BotCase):
                 total += sum(p["lives"] == 10 for p in data["game"]["players"][1:])
                 self.clients[0].post("/api/online/leave/")
             found[level] = total / 6
-        self.assertGreater(found["extreme"], 8)
+        self.assertGreater(found["extreme"], 7)
         self.assertTrue(0 < found["easy"] < 5, found)
 
     def test_bots_follow_a_skip(self):

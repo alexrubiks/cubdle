@@ -466,11 +466,17 @@ class VersusTests(OnlineGameCase):
         game = self.game(2)
         self.assertEqual(game["ranking"], [self.users[i].id for i in (0, 1, 2)])
 
+    def test_battle_duel_costs_one_life(self):
+        self.launch(2, type="battle", lives=5, games=["nr"])
+        self.guess(0, self.right())
+        self.end_by_timeout(2)
+        self.assertEqual(self.lives(), [5, 4])
+
     def test_battle_sudden_death(self):
-        self.launch(2, type="battle", lives=3, games=["nr"])
-        self.end_by_timeout(2)
-        self.end_by_timeout(2)
-        self.assertEqual(self.lives(), [1, 1])
+        self.launch(3, type="battle", lives=3, games=["nr"])
+        self.end_by_timeout(3)
+        self.end_by_timeout(3)
+        self.assertEqual(self.lives(), [1, 1, 1])
         self.assertTrue(self.state["event"]["sudden"])
 
     # ─── Commun ──────────────────────────────────────────────────────────────

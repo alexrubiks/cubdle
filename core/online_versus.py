@@ -5,7 +5,7 @@ Jeu en ligne — Versus : tout le monde cherche la même réponse, chacun de son
   manche quand plus de la moitié le demande.
 - Battle Royale : le premier à trouver lance le chrono, et la première moitié des joueurs à trouver
   (3 sur 7, 4 sur 8) regagne une vie, sauf en duel ; ceux qui ne trouvent pas
-  à temps perdent 2 vies. Trouver à temps ne coûte jamais de vie. Le chrono raccourcit à chaque
+  à temps perdent 2 vies (1 en duel). Trouver à temps ne coûte jamais de vie. Le chrono raccourcit à chaque
   manche. Le dernier en vie gagne.
 - Une erreur bloque quelques secondes, de plus en plus longtemps, jusqu'à la fin de la manche.
 
@@ -30,6 +30,7 @@ LOCK_GRACE_MS = 300
 CHRONO_STEP = 2           # le chrono perd 2 s par manche
 CHRONO_MIN = 5
 MISS_LIVES = 2
+DUEL_MISS_LIVES = 1       # à deux, plus de vie à regagner : on en perd moins
 
 # Niveau du mode infini joué à la manche N : (premier niveau, pas). None : tout peut tomber.
 LEVELS = {"easy": (1, 1), "normal": (1, 3), "hard": (15, 3), "extreme": None}
@@ -178,9 +179,10 @@ def _end_round(state, room, now, passed=False):
                "gone": [], "sudden": False}
     players = active(state)
     if is_battle(state) and len(players) > 1:
+        loss = DUEL_MISS_LIVES if len(players) == 2 else MISS_LIVES
         for player in players:
             if not player["found"]:
-                player["lives"] -= MISS_LIVES
+                player["lives"] -= loss
         dead = [p for p in players if p["lives"] <= 0]
         if len(dead) == len(players):  # tous éliminés ensemble : mort subite
             for player in dead:
