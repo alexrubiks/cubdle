@@ -15,7 +15,7 @@ const RULES = {
   ],
   battle: [
     ['bg-cubdle-yellow', <Timer key="i" size={21} strokeWidth={3} />, 'Le premier à trouver lance le chrono, plus court à chaque manche'],
-    ['bg-cubdle-green', life('+1'), 'Pour la première moitié à trouver, sauf en duel'],
+    ['bg-cubdle-green', life('+1'), 'Pour un Perfect (trouvé sans erreur), sauf en duel'],
     ['bg-cubdle-orange', life('-2'), 'Si tu ne trouves pas à temps (-1 en duel)'],
     ['bg-white', <Lock key="i" size={19} strokeWidth={3} />, 'Une erreur te bloque, de plus en plus longtemps'],
   ],

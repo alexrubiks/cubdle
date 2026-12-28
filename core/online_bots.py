@@ -12,7 +12,7 @@ from collections import namedtuple
 
 from core import endless_grid, endless_podium
 from core.models import Cubeur, Competition, NationalRecord, OnlineMember, User
-from core.online_base import ANSWER_PARAM, GRID_GAMES, OnlineError
+from core.online_base import ANSWER_PARAM, GRID_GAMES, OnlineError, pick
 from core.views import _nr_accepted_ids, _nr_holders
 
 TEST_CODE = "TEST3136"
@@ -169,6 +169,14 @@ def _random_answer(game):
     if game == "nr":
         return random.choice(list(_nr_holders()))
     return Cubeur.objects.order_by("?").values_list("id", flat=True).first()
+
+
+def random_name(run):
+    """Nom d'une réponse au hasard, ou None."""
+    try:
+        return pick(run, {ANSWER_PARAM[run.game]: _random_answer(run.game)})[1]
+    except (OnlineError, IndexError):
+        return None
 
 
 def _good_answer(run):

@@ -126,7 +126,17 @@ body {
 .versus-playing .account-row { display: none; }
 @keyframes versus-hurry { 50% { transform: scale(1.15); } }
 .versus-hurry { animation: versus-hurry 1s infinite; }
+/* réponse de la manche, en grand : grossit doucement puis s'efface */
+@keyframes versus-answer { from { transform: scale(0.8); } to { transform: scale(1.05); } }
+@keyframes versus-answer-fade { 60% { opacity: 1; } to { opacity: 0; } }
+.versus-answer {
+  -webkit-text-stroke: 8px #000;
+  paint-order: stroke fill;
+  stroke-linejoin: round;
+  animation: versus-answer 2s linear both, versus-answer-fade 2s linear both;
+}
 @media (prefers-reduced-motion: reduce) {
   .versus-stage { transition: none; }
   .versus-hurry { animation: none; }
+  .versus-answer { animation: versus-answer-fade 2s linear both; }
 }

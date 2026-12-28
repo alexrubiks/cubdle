@@ -3,15 +3,15 @@ Jeu en ligne — Versus : tout le monde cherche la même réponse, chacun de son
 
 - Course : le premier à trouver gagne la manche ; victoire à `target` manches. On peut passer la
   manche quand plus de la moitié le demande.
-- Battle Royale : le premier à trouver lance le chrono, et la première moitié des joueurs à trouver
-  (3 sur 7, 4 sur 8) regagne une vie, sauf en duel ; ceux qui ne trouvent pas
+- Battle Royale : le premier à trouver lance le chrono ; un Perfect (trouver sans erreur, même en
+  dernier) regagne une vie, sauf en duel ; ceux qui ne trouvent pas
   à temps perdent 2 vies (1 en duel). Trouver à temps ne coûte jamais de vie. Le chrono raccourcit à chaque
   manche. Le dernier en vie gagne.
 - Une erreur bloque quelques secondes, de plus en plus longtemps, jusqu'à la fin de la manche.
 
 La partie tient dans room.versus (JSON), modifié salon verrouillé : les réponses sont donc traitées une
 par une, dans l'ordre d'arrivée. Heures en millisecondes. La réponse ne quitte jamais le serveur
-avant la fin de la manche.
+avant la fin de la manche, sauf vers les spectateurs, qui voient les essais de chacun.
 """
 import random
 
@@ -145,7 +145,7 @@ def _next_round(state, now):
         return False
     state.update(started=_ms(now), deadline=_ms(now) + ROUND_MS, first=None, skips=[])
     for player in state["players"]:
-        player.update(guesses=[], errors=0, blocked_until=0, found=False, bonus=False)
+        player.update(guesses=[], errors=0, blocked_until=0, found=False, bonus=False, tries=[])
     online_bots.plan_round(state, _ms(now))
     return True
 
@@ -176,7 +176,8 @@ def _finish(state, winner, room):
 
 def _end_round(state, room, now, passed=False):
     summary = {"answer": _answer(state), "round": state["round"], "winner": state["first"], "passed": passed,
-               "gone": [], "sudden": False}
+               "gone": [], "sudden": False, "found": [p["id"] for p in state["players"] if p["found"]],
+               "bonus": [p["id"] for p in state["players"] if p.get("bonus")]}
     players = active(state)
     if is_battle(state) and len(players) > 1:
         loss = DUEL_MISS_LIVES if len(players) == 2 else MISS_LIVES
@@ -254,8 +255,8 @@ def tick(room, member_ids, present, now):
     else:
         online_bots.versus_step(
             state, active(state), _ms(now),
-            found=lambda player: _found(state, player, room, now),
-            missed=lambda player: _missed(player, now),
+            found=lambda player: _bot_found(state, player, room, now),
+            missed=lambda player: _bot_missed(state, player, now),
         )
     return True
 
@@ -271,6 +272,24 @@ def _missed(player, now):
     player["blocked_until"] = _ms(now) + lock
 
 
+def _tried(player, name, good):
+    """Essai montré aux spectateurs."""
+    player["tries"] = [*player.get("tries", []), {"name": name, "good": good}]
+
+
+def _bot_found(state, player, room, now):
+    _tried(player, _answer(state), True)
+    _found(state, player, room, now)
+
+
+def _bot_missed(state, player, now):
+    """Un joueur simulé se trompe sans dire de nom : on en tire un pour les spectateurs."""
+    name = online_bots.random_name(_run(state))
+    if name and name not in _answer(state):
+        _tried(player, name, False)
+    _missed(player, now)
+
+
 def _guess(state, player, data, room, now):
     if player["found"]:
         raise OnlineError("Tu as déjà trouvé !", 409, "late")
@@ -278,9 +297,10 @@ def _guess(state, player, data, room, now):
         raise OnlineError("Tu es encore bloqué.", 409, "blocked")
 
     run = _run(state, player)
-    key, _ = pick(run, data)
+    key, name = pick(run, data)
     result = play(run, key)
     player["guesses"] = [*player["guesses"], key]
+    _tried(player, name, bool(result["correct"]))
     if not result["correct"]:
         _missed(player, now)
         return
@@ -298,9 +318,8 @@ def _found(state, player, room, now):
         return
 
     players = active(state)
-    # La première moitié à trouver regagne une vie. En duel, plus de vie à regagner.
-    place = sum(p["found"] for p in players)
-    if len(players) > 2 and place <= len(players) // 2 and player["lives"] < state["settings"]["lives"]:
+    # Un Perfect regagne une vie. En duel, plus de vie à regagner.
+    if len(players) > 2 and player["errors"] == 0 and player["lives"] < state["settings"]["lives"]:
         player["lives"] += 1
         player["bonus"] = True
     if state["first"] is None:
@@ -392,6 +411,9 @@ def serialize(room, user, present, now):
     }
     if state["status"] != "play":
         return {**data, "ranking": ranking(state)}
+    if me is None or me["out"] is not None or me["left"]:  # spectateur : il voit les essais de chacun
+        for shown, player in zip(data["players"], state["players"]):
+            shown["tries"] = player.get("tries", [])
     votes, need = _skip_votes(state, present)
     return {
         **data,

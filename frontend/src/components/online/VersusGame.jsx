@@ -6,22 +6,24 @@ import { endlessGame } from '../../utils/endless';
 import { joinList, shortNames, useKeyboardOpen, useSecondsLeft } from '../../utils/online';
 import { GridBoard, QuizBoard } from './OnlineBoard';
 import QuitButton from './QuitButton';
+import SpectatorView from './SpectatorView';
 import VersusOver from './VersusOver';
 import VersusStage from './VersusStage';
 
 const WIN_MS = 2600;
 
 /** Ce qui vient de se passer, en une ligne sous la bande : la partie ne s'arrête pas entre les manches. */
-function eventText(event, me, names) {
+function eventText(event, me, names, answerShown) {
   const mine = (id) => id === me;
   if (event.kind === 'first') {
     return mine(event.winner)
-      ? `Trouvé en premier !${event.bonus ? ' +1 vie' : ''}`
+      ? `Trouvé en premier !${event.bonus ? ' Perfect, +1 vie' : ''}`
       : `${names[event.winner]} a trouvé ! Plus que ${event.seconds} s`;
   }
   const gone = event.gone.map((id) => names[id]);
   if (event.kind === 'left') return gone.length ? `${joinList(gone)} ${gone.length > 1 ? 'sont partis' : 'est parti'}` : null;
-  const parts = [`C'était ${event.answer}`];
+  const parts = answerShown ? [] : [`C'était ${event.answer}`];
+  if (event.bonus?.some(mine)) parts.push('Perfect, +1 vie');
   if (event.passed) parts.push('Manche passée');
   else if (event.race) {
     if (event.winner === null) parts.push('Personne n\'a trouvé');
@@ -45,6 +47,30 @@ function StageMessage({ text, ms }) {
     <p role="status" className="absolute -bottom-[25px] left-1/2 w-max max-w-[94%] -translate-x-1/2 rounded-[9px] bg-black px-3 py-1 text-center font-body text-[13px] font-bold text-white">
       {text}
     </p>
+  );
+}
+
+/** La réponse en grand au milieu de l'écran, pour qui n'a pas trouvé (même effet que le nom du jeu, cf. drawTitle). */
+function BigAnswer({ answer }) {
+  const [visible, setVisible] = useState(true);
+  // Milieu de la partie visible : au-dessus du clavier s'il est ouvert
+  const [top] = useState(() => {
+    const view = window.visualViewport;
+    return view ? view.offsetTop + view.height / 2 : window.innerHeight / 2;
+  });
+  if (!visible) return null;
+  const lines = answer.split(', '); // Podium : un nom par ligne
+  const longest = Math.max(...lines.map((line) => line.length));
+  return (
+    <div role="status" className="pointer-events-none fixed inset-x-0 z-50 flex -translate-y-1/2 justify-center" style={{ top }}>
+      <p
+        className="versus-answer max-w-[88vw] text-center font-title font-bold leading-tight text-white"
+        style={{ fontSize: `clamp(26px, ${(145 / longest).toFixed(1)}vw, 64px)` }}
+        onAnimationEnd={() => setVisible(false)}
+      >
+        {lines.map((line) => <span key={line} className="block">{line}</span>)}
+      </p>
+    </div>
   );
 }
 
@@ -156,6 +182,8 @@ export default function VersusGame({ room, act, onQuit }) {
   const active = Boolean(mine) && mine.out === null && !mine.left;
   const race = game.settings.type === 'race';
   const event = game.event && game.event.id !== firstEvent ? { ...game.event, race } : null;
+  // (found absent : ancien serveur, la réponse reste dans la ligne sous la bande)
+  const missed = event?.kind === 'round' && Boolean(event.answer) && event.found?.includes(me) === false;
   const { board } = round;
   const config = ENDLESS_CONFIGS[round.game];
   const canPlay = active && !mine.found && !over;
@@ -177,43 +205,49 @@ export default function VersusGame({ room, act, onQuit }) {
   return (
     <div className="flex flex-col items-center pb-10">
       <VersusStage game={game} me={me} mini={keyboardOpen}>
-        {event && <StageMessage key={event.id} text={eventText(event, me, shortNames(game.players))} ms={over ? 4000 : 3600} />}
+        {event && <StageMessage key={event.id} text={eventText(event, me, shortNames(game.players), missed)} ms={over ? 4000 : 3600} />}
       </VersusStage>
+      {missed && <BigAnswer key={event.id} answer={event.answer} />}
       {board && (
         <div className="mt-7 flex w-full flex-col items-center gap-3 px-5">
           <RoundBar game={round} mine={mine} hint={canPlay && typeof board.hint === 'string' ? board.hint : ''} />
           {config.Question && <config.Question question={board.question} />}
-          {canPlay && (
+          {/* Le champ reste là quand on a trouvé : on garde la main (et le clavier) pour la manche suivante */}
+          {active && !over && (
             <div className="flex w-full max-w-md justify-center md:max-w-4xl">
               <EndlessSearch
                 source={config.search}
                 excludeIds={board.exclude_ids ?? []}
-                blocked={false}
+                blocked={mine.found}
+                idle={mine.found ? 'Manche suivante dans un instant…' : ''}
                 resetKey={game.round}
                 onPick={guess}
                 onFocus={() => { if (phone()) window.scrollTo(0, 0); }}
               >
-                {mine.blockedUntil > 0 && <LockBar key={mine.blockedUntil} until={mine.blockedUntil} duration={mine.blockedFor} />}
+                {canPlay && mine.blockedUntil > 0 && <LockBar key={mine.blockedUntil} until={mine.blockedUntil} duration={mine.blockedFor} />}
               </EndlessSearch>
             </div>
           )}
           {canPlay && waiting && <QueuedAnswer name={waiting.name} onCancel={() => setQueued(null)} />}
-          {!over && active && mine.found && <p className="text-center font-title text-lg font-extrabold text-white">{mine.bonus ? 'Trouvé, +1 vie\u00a0!' : 'Trouvé\u00a0!'} Les autres cherchent encore.</p>}
+          {!over && active && mine.found && <p className="text-center font-title text-lg font-extrabold text-white">{mine.bonus ? 'Perfect, +1 vie\u00a0!' : 'Trouvé\u00a0!'} Les autres cherchent encore.</p>}
           {!over && !active && (
             <p className="text-center font-body text-white">
               {mine ? 'Tu es éliminé·e : tu regardes la fin de la partie.' : 'Tu regardes la partie : tu joueras à la prochaine.'}
             </p>
           )}
-          <div className="w-full max-w-sm md:w-3/4 md:max-w-[90.625rem]">
-            {config.columns
-              ? active && <GridBoard config={config} run={{ ...board, round: round.round }} starter={board.base_is_starter} />
-              : <QuizBoard config={config} run={board} />}
-          </div>
+          {active ? (
+            <div className="w-full max-w-sm md:w-3/4 md:max-w-[90.625rem]">
+              {config.columns
+                ? <GridBoard config={config} run={{ ...board, round: round.round }} starter={board.base_is_starter} />
+                : <QuizBoard config={config} run={board} />}
+            </div>
+          ) : <SpectatorView key={round.round} players={round.players} />}
           <div className="mt-1.5 flex flex-wrap justify-center gap-2.5">
             {race && canPlay && (
               <button
                 type="button"
                 aria-pressed={game.skipping}
+                onMouseDown={(e) => e.preventDefault()} // on reste dans le champ
                 onClick={() => act('skip', { round: game.round, on: !game.skipping })}
                 className={`min-h-11 rounded-xl border-2 border-black px-4 font-body text-sm font-bold transition-transform active:scale-95 ${game.skipping ? 'bg-cubdle-yellow' : 'bg-white'}`}
               >

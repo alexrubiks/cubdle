@@ -383,6 +383,7 @@ class VersusTests(OnlineGameCase):
         self.assertEqual(self.state["round"], 2)
         event = self.game(0)["event"]
         self.assertEqual((event["winner"], event["answer"]), (self.users[1].id, "Personne " + str(int(first[5:8]))))
+        self.assertEqual(event["found"], [self.users[1].id])  # les autres voient la réponse en grand
         self.assertEqual(self.guess(0, first, round=1).status_code, 409)  # trop tard
         r = self.guess(1, self.right())
         self.assertFalse(r.data["playing"])
@@ -411,7 +412,7 @@ class VersusTests(OnlineGameCase):
 
     # ─── Battle Royale ───────────────────────────────────────────────────────
 
-    def test_battle_first_gets_a_life_and_starts_the_clock(self):
+    def test_battle_first_starts_the_clock(self):
         self.launch(3, type="battle", lives=5, chrono=20, games=["nr"])
         self.guess(0, self.right())
         game = self.game(1)
@@ -423,17 +424,18 @@ class VersusTests(OnlineGameCase):
         self.assertEqual(self.lives(), [5, 4, 3])
         self.assertEqual(self.game(0)["time_left"], 18000)  # 2 s de moins à chaque manche
 
-    def test_battle_first_half_to_find_gets_a_life(self):
-        for players, winners in ((3, 1), (4, 2), (7, 3), (8, 4)):
-            with self.subTest(players=players):
-                self.launch(players, type="battle", lives=5, games=["nr"])
-                self.end_by_timeout(players)           # tout le monde passe à 3 vies
-                answer = self.right()
-                for i in range(players):
-                    self.guess(i, answer)
-                self.assertEqual(self.lives(), [4] * winners + [3] * (players - winners))
-                for i in range(players):
-                    self.clients[i].post("/api/online/leave/")
+    def test_battle_perfect_gets_a_life(self):
+        self.launch(4, type="battle", lives=5, games=["nr"])
+        self.end_by_timeout(4)                         # tout le monde passe à 3 vies
+        answer = self.right()
+        self.guess(0, self.wrong())
+        self.wait(2, 0, 1, 2, 3)
+        self.guess(0, answer)                          # premier, mais avec une erreur
+        self.assertFalse(self.state["event"]["bonus"])
+        for i in (1, 2, 3):
+            self.guess(i, answer)                      # sans erreur : une vie, même en dernier
+        self.assertEqual((self.lives(), self.state["round"]), ([3, 4, 4, 4], 3))
+        self.assertEqual(self.state["event"]["bonus"], [self.users[i].id for i in (1, 2, 3)])
 
     def test_battle_finding_in_time_never_costs_a_life(self):
         self.launch(3, type="battle", lives=5, games=["nr"])
@@ -465,6 +467,21 @@ class VersusTests(OnlineGameCase):
             self.end_by_timeout(3)
         game = self.game(2)
         self.assertEqual(game["ranking"], [self.users[i].id for i in (0, 1, 2)])
+
+    def test_only_spectators_see_the_tries(self):
+        self.launch(3, type="battle", lives=3, games=["nr"])
+        for _ in range(2):
+            answer = self.right()
+            self.guess(0, answer), self.guess(1, answer)
+            self.end_by_timeout(3)
+        version = self.poll(2).data["v"]
+        self.guess(0, self.wrong())
+        self.guess(1, self.right())
+        seen = self.poll(2, v=version).data["game"]["players"]  # le 3e est éliminé
+        self.assertEqual([[t["good"] for t in p["tries"]] for p in seen], [[False], [True], []])
+        self.assertTrue(all(t["name"] for p in seen for t in p["tries"]))
+        for i in (0, 1):
+            self.assertNotIn("tries", self.game(i)["players"][0])
 
     def test_battle_duel_costs_one_life(self):
         self.launch(2, type="battle", lives=5, games=["nr"])

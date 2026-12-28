@@ -79,17 +79,19 @@ export function Lives({ lives, max, lostAt }) {
  * `blocked` : une proposition est en cours d'envoi (ou on change de niveau).
  * Le champ reste actif pour garder le clavier ouvert sur mobile : on ignore
  * juste les clics sur un nom pendant ce temps (pas d'envois en double).
+ * `idle` : texte affiché quand il n'y a rien à chercher pour l'instant. Rien ne s'écrit, mais le champ
+ * reste sélectionné (et le clavier ouvert) pour la suite.
  * `resetKey` : le champ se vide quand cette valeur change ; `children` : posé par-dessus le champ.
  * `source` : { url(query, exclude), id(item), name(item), placeholder } selon le jeu.
  */
-export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus, resetKey, children }) {
+export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, onFocus, resetKey, children }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const inputRef = useRef(null);
   const dropdownRef = useRef(null);
   const exclude = excludeIds.join(',');
-  const visible = query.length < 2 ? [] : results;
+  const visible = idle || query.length < 2 ? [] : results;
   const [shownKey, setShownKey] = useState(resetKey);
   if (shownKey !== resetKey) {
     setShownKey(resetKey);
@@ -128,9 +130,9 @@ export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus, re
       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm opacity-40 pointer-events-none">🔍</span>
       <input
         ref={inputRef}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={source.placeholder}
+        value={idle ? '' : query}
+        onChange={(e) => { if (!idle) setQuery(e.target.value); }}
+        placeholder={idle || source.placeholder}
         autoComplete="off"
         spellCheck={false}
         onFocus={onFocus}
@@ -147,7 +149,7 @@ export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus, re
             pick(visible[selectedIndex]);
           }
         }}
-        className={`w-full pl-9 pr-4 py-3 bg-white border-2 border-black rounded-xl font-body text-sm text-black placeholder:text-black/30 outline-none focus:border-cubdle-yellow transition-colors`}
+        className={`w-full pl-9 pr-4 py-3 ${idle ? 'bg-white/70' : 'bg-white'} border-2 border-black rounded-xl font-body text-sm text-black placeholder:text-black/30 outline-none focus:border-cubdle-yellow transition-colors`}
       />
       {children}
       {visible.length > 0 && (
