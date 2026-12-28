@@ -94,13 +94,13 @@ function RoundBar({ game, mine, hint }) {
 }
 
 /** Versus : une partie en cours, puis son écran de fin. */
-export default function VersusGame({ room, act, onQuit, onReplay, onLobby }) {
+export default function VersusGame({ room, act, onQuit }) {
   const { game } = room;
   const me = room.players.find((p) => p.is_me)?.user_id;
   const over = game.status !== 'play';
   const [last, setLast] = useState(game);   // la dernière manche reste affichée pendant l'arrivée du vainqueur
   if (!over && last !== game) setLast(game);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(over); // page rechargée après la partie : directement l'écran de fin
   const [typing, setTyping] = useState(false);
   const [firstEvent] = useState(game.event?.id); // page rechargée : on ne remontre pas l'ancien message
 
@@ -118,7 +118,7 @@ export default function VersusGame({ room, act, onQuit, onReplay, onLobby }) {
     return () => document.body.classList.remove('versus-playing');
   }, [done]);
 
-  if (over && done) return <VersusOver game={game} me={me} onReplay={onReplay} onLobby={onLobby} />;
+  if (over && done) return <VersusOver room={room} act={act} me={me} onQuit={onQuit} />;
 
   const round = over ? last : game;
   const mine = game.players.find((p) => p.user_id === me);

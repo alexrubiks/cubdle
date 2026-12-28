@@ -135,6 +135,7 @@ def _start(room, members, now):
     else:
         online_versus.start(room, [m for m in members if is_connected(m, now)], now)
     room.playing = True
+    room.on_result = False
     _unready(room)
     _changed(room, now)
 
@@ -142,8 +143,11 @@ def _start(room, members, now):
 def _tick_game(room, members, now):
     present = present_ids(members, now)
     if room.mode == OnlineRoom.MODE_COOP:
-        return online_coop.tick(room, present)
-    return online_versus.tick(room, {m.user_id for m in members}, present, now)
+        changed = online_coop.tick(room, present)
+    else:
+        changed = online_versus.tick(room, {m.user_id for m in members}, present, now)
+    room.on_result = not room.playing
+    return changed
 
 
 def refresh(room, now=None):
@@ -166,6 +170,7 @@ def refresh(room, now=None):
     if room.playing:
         if _tick_game(room, members, now):
             _changed(room, now)
+        room.on_result = room.on_result and bool(members)
     else:
         all_ready = _all_ready(room, members, now)
         if all_ready and room.starts_at is None:
@@ -261,6 +266,8 @@ def join(user, code, mode=None, settings=None, back=False):
         raise OnlineError("Le créateur t'a retiré du salon.", 403, "kicked")
 
     members = refresh(room, now)
+    if not members:
+        room.on_result = False  # tout le monde était parti : on repart du salon
     # Salon vide : le nouvel arrivant peut le reprendre dans l'autre mode
     if not members and not room.playing and mode and room.mode != mode:
         room.mode = mode
@@ -341,6 +348,25 @@ def _set_settings(room, member, data):
     _unready(room)  # personne ne démarre avec des réglages qu'il n'a pas vus
 
 
+def _rematch(room, member, data):
+    """Écran de fin : le créateur relance une partie, tous les joueurs connectés sont prêts d'office."""
+    _host_only(room, member)
+    members = _members(room)
+    present = [m for m in members if is_connected(m, timezone.now())]
+    if len(present) < MIN_PLAYERS:
+        raise OnlineError(f"Il faut être au moins {MIN_PLAYERS} pour jouer.")
+    ready = [m.pk for m in present if not starters_missing(room, m)]
+    room.members.filter(pk__in=ready).update(ready=True)
+    if len(ready) < len(present):  # arrivé en cours de partie, sans starter : il le choisit dans le salon
+        room.on_result = False
+
+
+def _back_to_lobby(room, member, data):
+    """Écran de fin : le créateur ramène tout le monde au salon."""
+    _host_only(room, member)
+    room.on_result = False
+
+
 def _kick(room, member, data):
     _host_only(room, member)
     target = room.members.filter(user_id=data.get("user_id")).exclude(pk=member.pk).first()
@@ -360,7 +386,7 @@ def _set_team_name(room, member, data):
 
 ACTIONS = {
     "ready": _set_ready, "starter": _set_starter, "settings": _set_settings, "kick": _kick,
-    "team": _set_team_name,
+    "team": _set_team_name, "rematch": _rematch, "lobby": _back_to_lobby,
 }
 GAME_ACTIONS = {OnlineRoom.MODE_COOP: ("propose", "vote"), OnlineRoom.MODE_VERSUS: ("guess", "skip")}
 
@@ -375,6 +401,7 @@ def _play(room, user, action, data, now):
         online_coop.act(room, user, action, data, present)
     else:
         online_versus.act(room, user, action, data, now)
+    room.on_result = not room.playing
 
 
 @transaction.atomic

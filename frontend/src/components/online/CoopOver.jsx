@@ -3,6 +3,7 @@ import { Trophy } from 'lucide-react';
 import PlayerCube from '../profile/PlayerCube';
 import LeaderboardModal from '../ui/LeaderboardModal';
 import { plural } from '../../utils/endless';
+import ResultActions from './ResultActions';
 import { BIG_BUTTON, CARD, OnlineHeader } from './OnlineUI';
 
 const actions = (p) => p.props + p.yes + p.no;
@@ -36,7 +37,7 @@ function RoleRow({ player }) {
 }
 
 /** Fin d'une partie de Coopération : la réponse, le niveau, le rôle de chacun. `children` : la partie. */
-export default function CoopOver({ run, config, onReplay, onLobby, children }) {
+export default function CoopOver({ room, act, onQuit, run, config, children }) {
   const [showBoard, setShowBoard] = useState(false);
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const completed = run.status === 'completed';
@@ -65,13 +66,10 @@ export default function CoopOver({ run, config, onReplay, onLobby, children }) {
             Enregistré dans le classement des équipes{run.team && <> : <b className="text-black">{run.team}</b></>}
           </p>
         )}
-        <button type="button" onClick={onReplay} className={`${BIG_BUTTON} min-h-[54px] bg-cubdle-blue`}>Rejouer</button>
-        <div className="grid grid-cols-2 gap-2.5">
-          <button type="button" onClick={() => setShowBoard(true)} className={`${BIG_BUTTON} !px-2 !text-[15px] bg-cubdle-yellow`}>
-            <Trophy size={18} strokeWidth={2.5} /> Classement
-          </button>
-          <button type="button" onClick={onLobby} className={`${BIG_BUTTON} !px-2 !text-[15px] bg-white`}>Salon</button>
-        </div>
+        <button type="button" onClick={() => setShowBoard(true)} className={`${BIG_BUTTON} !text-[15px] bg-cubdle-yellow`}>
+          <Trophy size={18} strokeWidth={2.5} /> Classement
+        </button>
+        <ResultActions room={room} act={act} onQuit={onQuit} again="Rejouer" back="Salon" />
       </section>
       <div className="w-full max-w-sm md:w-3/4 md:max-w-[90.625rem]">{children}</div>
       {showBoard && <LeaderboardModal initialGame="infini" initialEndless={run.game} initialTeams onClose={() => setShowBoard(false)} />}

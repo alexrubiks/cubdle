@@ -147,9 +147,6 @@ export default function OnlineRoom() {
   const navigate = useNavigate();
   const moved = useLocation().state?.moved;
   const { room, error, notice, act, changeSettings } = useRoom(code);
-  // Partie vue sur cette page : son écran de fin reste affiché jusqu'à « Rejouer » ou « Salon »
-  const [watched, setWatched] = useState(null);
-  if (room?.playing && room.game && watched !== room.game.id) setWatched(room.game.id);
 
   const leave = () => {
     leaveRoom().catch(() => { /* la place se libère toute seule au bout d'une minute */ });
@@ -166,20 +163,13 @@ export default function OnlineRoom() {
       </OnlinePage>
     );
   }
-  if (room?.game && (room.playing || watched === room.game.id)) {
+  // L'écran de fin reste affiché jusqu'à ce que le créateur choisisse la suite
+  if (room?.game && (room.playing || room.on_result)) {
     const Game = room.mode === 'coop' ? CoopGame : VersusGame;
-    const close = () => { setWatched(null); window.scrollTo(0, 0); };
     return (
       <>
         <Notice>{notice}</Notice>
-        <Game
-          key={room.game.id}
-          room={room}
-          act={act}
-          onQuit={leave}
-          onReplay={() => { act('ready', { ready: true }); close(); }}
-          onLobby={close}
-        />
+        <Game key={room.game.id} room={room} act={act} onQuit={leave} />
       </>
     );
   }

@@ -48,7 +48,7 @@ function useStaged(game) {
 }
 
 /** Coopération : une partie en cours, puis son écran de fin. */
-export default function CoopGame({ room, act, onQuit, onReplay, onLobby }) {
+export default function CoopGame({ room, act, onQuit }) {
   useStartAtTop();
   const [run, stage] = useStaged(room.game);
   const [lost, setLost] = useState({ lives: run.lives, at: 0 }); // rejoue l'animation du cœur perdu
@@ -65,7 +65,7 @@ export default function CoopGame({ room, act, onQuit, onReplay, onLobby }) {
 
   if (run.status !== 'active') {
     return (
-      <CoopOver run={run} config={config} onReplay={onReplay} onLobby={onLobby}>
+      <CoopOver room={room} act={act} onQuit={onQuit} run={run} config={config}>
         <FinishedBoard config={config} run={run} />
       </CoopOver>
     );

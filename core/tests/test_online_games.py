@@ -234,6 +234,33 @@ class CoopTests(OnlineGameCase):
         self.assertEqual(self.poll(0).data["game"]["lives"], 5)
         self.assertEqual(TeamRun.objects.count(), 2)
 
+    def test_only_the_host_decides_after_the_game(self):
+        self.launch(3, game="nr")
+        self.lose(3)
+        self.assertTrue(self.poll(1).data["on_result"])
+        for action in ("rematch", "lobby"):
+            self.assertEqual(self.act(1, action).status_code, 403)
+        self.act(0, "rematch")
+        data = self.poll(1).data
+        self.assertEqual((data["on_result"], data["starts_in"]), (True, 3000))
+        self.wait(3.1, 0, 1, 2)
+        data = self.poll(1).data
+        self.assertEqual((data["playing"], data["on_result"], data["game"]["level"]), (True, False, 1))
+        self.lose(3)
+        self.act(0, "lobby")
+        data = self.poll(1).data
+        self.assertEqual((data["on_result"], data["ready"]), (False, False))
+
+    def test_new_host_decides_if_the_first_one_leaves(self):
+        self.launch(3, game="nr")
+        self.lose(3)
+        self.clients[0].post("/api/online/leave/")
+        self.assertEqual(self.act(1, "rematch").status_code, 200)
+        self.clients[1].post("/api/online/leave/")
+        self.assertEqual(self.act(2, "rematch").status_code, 400)  # seul, on ne rejoue pas
+        self.wait(100)
+        self.assertFalse(self.join(2).data["on_result"])           # salon vide entre-temps
+
     def test_resumes_within_24_hours(self):
         self.launch(2, game="nr")
         for i in (0, 1):
@@ -453,6 +480,26 @@ class VersusTests(OnlineGameCase):
         data = self.poll(0).data
         self.assertEqual((data["playing"], data["game"]["winner"]), (False, self.users[0].id))
         self.assertEqual([p["wins"] for p in data["players"]], [1, 0])
+
+    def test_rematch_waits_in_the_lobby_for_a_missing_starter(self):
+        for i in (0, 1):
+            self.join(i)
+        self.act(0, "settings", settings={"type": "race", "games": ["compet"], "target": 2})
+        for i in (0, 1):
+            self.act(i, "starter", game="compet", id=self.comps[-1].id)
+            self.act(i, "ready", ready=True)
+        self.wait(3.1)
+        self.poll(0)
+        self.join(2)                                   # spectateur, sans starter
+        for n in (1, 2):
+            self.act(0, "guess", round=n, competition_id=self.state["targets"]["compet"][-1])
+        self.act(0, "rematch")
+        data = self.poll(2).data
+        self.assertEqual((data["on_result"], data["starts_in"]), (False, None))
+        self.act(2, "starter", game="compet", id=self.comps[-2].id)
+        self.act(2, "ready", ready=True)
+        self.wait(3.1)
+        self.assertEqual(len(self.poll(2).data["game"]["players"]), 3)
 
     def test_starters_are_personal_then_last_answer_is_shared(self):
         for i in (0, 1):

@@ -90,6 +90,7 @@ def serialize_room(room, members, user, now=None, known=None):
         "starts_in": max(0, round((room.starts_at - now).total_seconds() * 1000)) if room.starts_at else None,
         "ready": me.ready,
         "playing": room.playing,
+        "on_result": room.on_result,
         "game": _game(room, members, user, now, known),
         "team_name": _team_name(room, members),
         "starters": _starters(room, me),

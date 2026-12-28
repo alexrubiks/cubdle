@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import PlayerCube from '../profile/PlayerCube';
 import { plural } from '../../utils/endless';
 import { TYPE_LABELS } from '../../utils/online';
-import { BIG_BUTTON, CARD, OnlineHeader } from './OnlineUI';
+import ResultActions from './ResultActions';
+import { CARD, OnlineHeader } from './OnlineUI';
 
 function detail(player, battle) {
   if (player.left) return 'parti';
@@ -11,7 +12,8 @@ function detail(player, battle) {
 }
 
 /** Fin d'une partie de Versus : le vainqueur et le classement. */
-export default function VersusOver({ game, me, onReplay, onLobby }) {
+export default function VersusOver({ room, act, me, onQuit }) {
+  const { game } = room;
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const byId = Object.fromEntries(game.players.map((p) => [p.user_id, p]));
   const winner = byId[game.winner];
@@ -37,8 +39,7 @@ export default function VersusOver({ game, me, onReplay, onLobby }) {
             </li>
           ))}
         </ol>
-        <button type="button" onClick={onReplay} className={`${BIG_BUTTON} min-h-[54px] bg-cubdle-blue`}>Revanche</button>
-        <button type="button" onClick={onLobby} className={`${BIG_BUTTON} !text-[15px] bg-white`}>Changer les réglages</button>
+        <ResultActions room={room} act={act} onQuit={onQuit} again="Revanche" back="Changer les réglages" />
       </section>
     </div>
   );
