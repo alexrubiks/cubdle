@@ -207,7 +207,7 @@ function drawRace(c, s, { W, H, t, dt }) {
 
 /**
  * Bande animée en haut du Versus. `mini` : plus basse pendant la saisie sur téléphone, avec toujours tous les joueurs.
- * `shownRound` : manche affichée (en retard sur `game` pendant le débrief), son titre s'affiche quand elle change.
+ * `shownRound` : manche affichée (en retard sur `game` pendant le débrief), son titre s'affiche quand le jeu change.
  * `answerMs` : durée de la réponse affichée par-dessus (0 : aucune), le titre vient après.
  * `game` : dernier état reçu ; tout le reste (positions, secousses, crash) est calculé image par image.
  */
@@ -230,13 +230,15 @@ export default function VersusStage({ game, shownRound, me, mini, answerMs, chil
     });
     const newEvent = before && game.event?.id !== before.game.event?.id;
     const answerUntil = newEvent ? now + answerMs : before?.answerUntil ?? 0;
-    const round = game.game && shownRound !== before?.shownRound;
+    // Nom du jeu annoncé au début de la manche, seulement s'il change
+    const label = game.game && shownRound !== before?.shownRound ? endlessGame(game.game).label : before?.title;
+    const newTitle = label !== before?.title;
     scene.current = {
       game, shownRound, me, decor, anim, answerUntil,
       order: before?.order ?? lanes(game.players, me),
       short: shortNames(game.players),
-      title: round ? endlessGame(game.game).label : before?.title,
-      titleAt: round ? Math.max(now, answerUntil) : before?.titleAt ?? now,
+      title: label,
+      titleAt: newTitle ? Math.max(now, answerUntil) : before?.titleAt ?? now,
       scene: before?.scene ?? { sky: makeSky(), speed: 1, offset: 0, center: null, overAt: 0 },
     };
     if (game.winner && !scene.current.scene.overAt) scene.current.scene.overAt = now;
