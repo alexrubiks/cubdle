@@ -1,19 +1,47 @@
-import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Flag, Heart, Lock, Timer, X } from 'lucide-react';
 import { ENDLESS_GAMES } from '../../utils/endless';
 import { BOT_LABELS, CHOICES, DIFFICULTY_LABELS, TYPE_LABELS, joinList } from '../../utils/online';
 import { CARD } from './OnlineUI';
 
 const gameLabel = (slug) => ENDLESS_GAMES.find((g) => g.slug === slug).label;
 
+const life = (text) => <>{text}<Heart size={14} strokeWidth={3} className="fill-cubdle-red" /></>;
+
+/** Règles du Versus : [couleur de la case, ce qu'il y a dedans, explication]. */
+const RULES = {
+  race: [
+    ['bg-cubdle-green', <Flag key="i" size={20} strokeWidth={3} />, 'Le premier à trouver gagne la manche'],
+    ['bg-white', <Lock key="i" size={19} strokeWidth={3} />, 'Une erreur te bloque, de plus en plus longtemps'],
+  ],
+  battle: [
+    ['bg-cubdle-yellow', <Timer key="i" size={21} strokeWidth={3} />, 'Le premier à trouver lance le chrono, plus court à chaque manche'],
+    ['bg-cubdle-green', life('+1'), 'Pour la première moitié à trouver, sauf en duel'],
+    ['bg-cubdle-orange', life('-2'), 'Si tu ne trouves pas à temps (-1 en duel)'],
+    ['bg-white', <Lock key="i" size={19} strokeWidth={3} />, 'Une erreur te bloque, de plus en plus longtemps'],
+  ],
+};
+
 /** Comment la partie va se passer, sous les réglages. */
 function Rules({ mode, type }) {
-  let text = "Tout le monde cherche la même réponse, et le premier à trouver gagne la manche. Une erreur te bloque quelques secondes, de plus en plus longtemps.";
   if (mode === 'coop') {
-    text = "Comme le mode infini solo, avec des vies communes. Une réponse part quand plus de la moitié du groupe l'a validée.";
-  } else if (type === 'battle') {
-    text = "Tout le monde cherche la même réponse. Une erreur te bloque quelques secondes, de plus en plus longtemps. Le premier à trouver lance le chrono : ceux qui ne trouvent pas à temps perdent 2 vies. La première moitié des joueurs à trouver regagne 1 vie. En duel, on ne perd qu'une vie, et on n'en regagne plus. Le chrono raccourcit à chaque manche.";
+    return (
+      <p className="font-body text-sm leading-snug">
+        Comme le mode infini solo, avec des vies communes. Une réponse part quand plus de la moitié du groupe l'a validée.
+      </p>
+    );
   }
-  return <p className="font-body text-sm leading-snug">{text}</p>;
+  return (
+    <div className="flex flex-col gap-2 border-t border-black/10 pt-4">
+      {RULES[type].map(([color, content, text]) => (
+        <div key={text} className="flex items-center gap-3">
+          <span className={`flex h-10 w-[52px] shrink-0 items-center justify-center gap-0.5 rounded-[10px] border-[3px] border-black font-title text-base font-extrabold ${color}`}>
+            {content}
+          </span>
+          <span className="font-body text-sm leading-tight">{text}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** Un réglage : son nom, et sa valeur entre deux flèches. */
