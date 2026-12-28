@@ -7,10 +7,16 @@ import { drawCrash, drawCube, drawFlame, drawSky, drawTitle, makeSky } from './s
 const FONT = '"Plus Jakarta Sans", sans-serif';
 const BIG = 700;        // largeur (px) à partir de laquelle on affiche les noms complets
 const CRASH_MS = 1500;
+const NAMED_LANE = 10;   // couloirs plus fins (px) : seul notre nom reste affiché
 const HIT_MS = 420;
 
 /** Se rapproche de `target` à la même vitesse quel que soit le nombre d'images par seconde. */
 const ease = (value, target, ms, dt) => target + (value - target) * Math.exp(-dt / ms);
+
+/** Marge en haut et en bas : presque rien quand la bande est réduite. */
+const marginOf = (H) => (H < 120 ? 3 : 8);
+/** Nom à la taille de son couloir. */
+const fontSize = (size, lane) => Math.max(8.5, Math.min(size, lane * 0.8));
 
 /** Notre cube est au milieu de la bande. */
 function lanes(players, me) {
@@ -27,7 +33,8 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
   const mine = byId[me];
   const out = !mine || mine.out !== null;
   const maxLives = game.settings.lives;
-  const lane = (H - 14) / order.length;
+  const margin = marginOf(H);
+  const lane = (H - 2 * margin) / order.length;
   const many = order.length > 6;
 
   scene.speed = ease(scene.speed, out ? 0.8 : mine.found ? 2.2 : 1.25, 300, dt);
@@ -46,7 +53,7 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
     const locked = p.blockedUntil > t && !p.found;
     a.lives = ease(a.lives ?? maxLives, p.lives, 260, dt);
     a.lag = ease(a.lag ?? 0, locked ? 1 : 0, 220, dt);
-    let y = 7 + lane * (i + 0.5);
+    let y = margin + lane * (i + 0.5);
     let x = W / 2 + (a.lives - scene.center - a.lag * 0.55) * step;
     if (!still) {
       x += Math.sin(t * 0.0022 + id * 2.1) * 2.5;
@@ -90,7 +97,8 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
       c.fill();
       c.globalAlpha = 1;
     }
-    c.font = `700 ${W > BIG ? 14 : many ? 10 : 12}px ${FONT}`;
+    if (lane < NAMED_LANE && !isMe) return;
+    c.font = `700 ${fontSize(W > BIG ? 14 : many ? 10 : 12, isMe ? 99 : lane)}px ${FONT}`;
     c.textBaseline = 'middle';
     c.lineWidth = 3;
     c.strokeStyle = '#000a';
@@ -107,8 +115,9 @@ function drawRace(c, s, { W, H, t, dt }) {
   const byId = Object.fromEntries(game.players.map((p) => [p.user_id, p]));
   const { target } = game.settings;
   const big = W > BIG;
-  const top = 8;
-  const lane = (H - 16) / order.length;
+  const top = marginOf(H);
+  const inner = H - 2 * top;
+  const lane = inner / order.length;
   const nameWidth = big ? 170 : Math.min(76, W * 0.2);
   const x0 = nameWidth + 8;
   const x1 = W - 34;
@@ -126,15 +135,15 @@ function drawRace(c, s, { W, H, t, dt }) {
     }
   });
   c.fillStyle = '#fff';
-  c.fillRect(x0 - 2, top, 4, H - 16);
+  c.fillRect(x0 - 2, top, 4, inner);
   c.globalAlpha = 0.35;
   for (let k = 1; k < target; k += 1) {
-    for (let y = top; y < H - 8; y += 10) c.fillRect(first + k * step - 1, y, 2, 5);
+    for (let y = top; y < H - top; y += 10) c.fillRect(first + k * step - 1, y, 2, 5);
   }
   c.globalAlpha = 1;
-  const square = (H - 16) / Math.round((H - 16) / 8.5);
+  const square = inner / Math.round(inner / 8.5);
   for (let col = 0; col < 3; col += 1) {
-    for (let row = 0; row * square < H - 16.5; row += 1) {
+    for (let row = 0; row * square < inner - 0.5; row += 1) {
       c.fillStyle = (col + row) % 2 ? '#000' : '#fff';
       c.fillRect(x1 + col * square, top + row * square, square + 0.4, square + 0.4);
     }
@@ -149,13 +158,13 @@ function drawRace(c, s, { W, H, t, dt }) {
     const x = first + a.wins * step;
     const hit = (t - a.hitAt) / HIT_MS;
     const shake = hit < 1 ? Math.sin((t - a.hitAt) * 0.07) * 3 * (1 - hit) : 0;
-    c.font = `700 ${big ? 14 : order.length > 6 ? 10.5 : 12.5}px ${FONT}`;
+    c.font = `700 ${fontSize(big ? 14 : order.length > 6 ? 10.5 : 12.5, lane)}px ${FONT}`;
     c.textBaseline = 'middle';
     c.fillStyle = '#fff';
     c.globalAlpha = p.left ? 0.4 : 1;
     let name = big ? p.pseudo : short[id];
     while (c.measureText(name).width > nameWidth - 6 && name.length > 2) name = name.slice(0, -1);
-    c.fillText(name, 8, y);
+    if (lane >= NAMED_LANE || id === me) c.fillText(name, 8, y);
     c.globalAlpha = 1;
     const locked = p.blockedUntil > t;
     if (p.wins - a.wins > 0.03) drawFlame(c, x, y, z, t, 1, id);
@@ -165,7 +174,7 @@ function drawRace(c, s, { W, H, t, dt }) {
 }
 
 /**
- * Bande animée en haut du Versus. `mini` : réduite pendant la saisie sur téléphone, recadrée sur notre cube.
+ * Bande animée en haut du Versus. `mini` : plus basse pendant la saisie sur téléphone, avec toujours tous les joueurs.
  * `game` : dernier état reçu ; tout le reste (positions, secousses, crash) est calculé image par image.
  */
 export default function VersusStage({ game, me, mini, children }) {
@@ -209,22 +218,17 @@ export default function VersusStage({ game, me, mini, children }) {
       const dt = Math.min(50, t - previous);
       previous = t;
       const W = el.clientWidth;
-      const visible = el.clientHeight;
-      if (!s || !W || !visible) return;
-      const H = Math.max(visible, parseFloat(getComputedStyle(el).getPropertyValue('--stage-height')));
+      const H = el.clientHeight;
+      if (!s || !W || !H) return;
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      if (el.width !== Math.round(W * ratio) || el.height !== Math.round(visible * ratio)) {
+      if (el.width !== Math.round(W * ratio) || el.height !== Math.round(H * ratio)) {
         el.width = Math.round(W * ratio);
-        el.height = Math.round(visible * ratio);
+        el.height = Math.round(H * ratio);
       }
-      // Bande réduite : la même scène, recadrée sur notre cube
-      const lane = s.order.indexOf(s.me);
-      const y = lane < 0 ? H / 2 : 8 + ((H - 16) / s.order.length) * (lane + 0.5);
-      const top = Math.max(0, Math.min(H - visible, y - visible / 2));
-      c.setTransform(ratio, 0, 0, ratio, 0, -top * ratio);
+      c.setTransform(ratio, 0, 0, ratio, 0, 0);
       c.lineJoin = 'round';
       (s.game.settings.type === 'battle' ? drawBattle : drawRace)(c, s, { W, H, t, dt, still });
-      drawTitle(c, s.title ?? '', W, top * 2 + visible, (t - s.titleAt) / 1000);
+      drawTitle(c, s.title ?? '', W, H, (t - s.titleAt) / 1000);
     };
     draw();
     return () => cancelAnimationFrame(frame);

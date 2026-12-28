@@ -116,7 +116,8 @@ body {
 /* ── Versus en ligne : bande animée en haut de l'écran ── */
 .versus-stage { --stage-height: 152px; height: var(--stage-height); transition: height 200ms; }
 .versus-stage-tall { --stage-height: 196px; }
-.versus-stage-mini { height: 76px; }
+.versus-stage-mini { height: 84px; }
+.versus-stage-tall.versus-stage-mini { height: 104px; }
 @media (min-width: 701px) {
   .versus-stage { --stage-height: 200px; }
   .versus-stage-tall { --stage-height: 270px; }

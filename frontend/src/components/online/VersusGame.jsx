@@ -42,7 +42,7 @@ function StageMessage({ text, ms }) {
   }, [ms]);
   if (!visible || !text) return null;
   return (
-    <p role="status" className="absolute -bottom-[21px] left-1/2 w-max max-w-[94%] -translate-x-1/2 rounded-[9px] bg-black px-3 py-1 text-center font-body text-[13px] font-bold text-white">
+    <p role="status" className="absolute -bottom-[25px] left-1/2 w-max max-w-[94%] -translate-x-1/2 rounded-[9px] bg-black px-3 py-1 text-center font-body text-[13px] font-bold text-white">
       {text}
     </p>
   );
