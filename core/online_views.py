@@ -1,10 +1,11 @@
 """
-Jeu en ligne — API. En test : seulement les admins et les bêta-testeurs (CUBDLE_BETA_WCA_IDS).
-Pour tous les autres, ces adresses n'existent pas (404).
+Jeu en ligne — API. Avant l'ouverture (ONLINE_LAUNCH_DATE, core/dates.py), seulement pour les admins et
+les bêta-testeurs (CUBDLE_BETA_WCA_IDS) : pour les autres, ces adresses n'existent pas (404).
 
 POST online/join/            {code, mode?, settings?, back?} entre dans un salon (créé si besoin)
 GET  online/rooms/<code>/    ?v= état du salon ; {"unchanged": true} si `v` est toujours à jour
 POST online/rooms/<code>/    {action, ...} cf. core.online.ACTIONS
+GET  online/status/          ouvert à tous ou pas encore
 POST online/leave/           sort du salon
 GET  online/teams/?game=     classement des équipes de Coopération
 
@@ -21,15 +22,19 @@ from rest_framework.response import Response
 from core import online, online_bots, online_coop, online_versus
 from core.endless import RULES
 from core.admin_api import has_early_access
+from core.dates import is_online_launched
 from core.models import OnlineRoom
 from core.profiles import cube_of
 
 
 def online_endpoint(view):
+    """Avant l'ouverture : introuvable, sauf accès anticipé. Ensuite : il faut être connecté."""
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        if not has_early_access(request.user):
+        if not is_online_launched() and not has_early_access(request.user):
             raise Http404
+        if not request.user.is_authenticated:
+            return Response({"error": "Connecte-toi pour jouer en ligne."}, status=401)
         try:
             return view(request, *args, **kwargs)
         except online.OnlineError as error:
@@ -120,10 +125,18 @@ def _response(room, request):
 #####  ENDPOINTS  ##############################################################
 ################################################################################
 
+@api_view(["GET"])
+def online_status(request):
+    """Le jeu en ligne est-il ouvert à tous ? Permet de repousser l'ouverture sans republier le site."""
+    return Response({"open": is_online_launched()})
+
+
 @api_view(["POST"])
 @online_endpoint
 def online_join(request):
     data = request.data
+    if online.normalize_code(data.get("code")) == online_bots.TEST_CODE and not has_early_access(request.user):
+        raise online.OnlineError("Ce code est réservé, prends-en un autre.", 403)
     room = online.join(
         request.user, data.get("code"), data.get("mode"), data.get("settings"), back=bool(data.get("back")),
     )
@@ -151,9 +164,11 @@ def online_leave(request):
 
 
 @api_view(["GET"])
-@online_endpoint
 def online_teams(request):
+    """Visible sans compte après l'ouverture, comme les autres classements."""
+    if not is_online_launched() and not has_early_access(request.user):
+        raise Http404
     game = request.query_params.get("game")
     if game not in RULES:
-        raise online.OnlineError("Jeu inconnu.")
+        return Response({"error": "Jeu inconnu."}, status=400)
     return Response(online_coop.leaderboard(game, request.user))

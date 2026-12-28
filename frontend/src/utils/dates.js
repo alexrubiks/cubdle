@@ -11,6 +11,10 @@ export const ARCHIVE_START = '2026-08-01';
 // Surchargeable via VITE_LAUNCH_DATE pour tester en avance (ex : preview Vercel).
 export const LAUNCH_DATE = import.meta.env.VITE_LAUNCH_DATE || '2026-12-01';
 
+// Ouverture à tous du jeu en ligne (aligné avec ONLINE_LAUNCH_DATE, core/dates.py).
+// Surchargeable via VITE_ONLINE_LAUNCH_DATE pour tester en avance.
+export const ONLINE_LAUNCH_DATE = import.meta.env.VITE_ONLINE_LAUNCH_DATE || '2027-01-01';
+
 const parisFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Paris',
   year: 'numeric',

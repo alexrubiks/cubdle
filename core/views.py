@@ -14,6 +14,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework.permissions import AllowAny
 from .authentication import CubdleJWTAuthentication
 
+from core.news import ANNOUNCEMENTS
 from core.pseudo import pseudo_taken, unique_pseudo, validate_pseudo
 from core.models import (
     ChampionshipResult,
@@ -212,21 +213,19 @@ def update_base_guesses(request):
     return Response({"base_guesses": serialize_base_guesses(user)})
 
 
-ANNOUNCEMENTS = {"infinite_new_games", "profile", "badges"}  # mêmes clés que utils/announcements.js (frontend)
-
-
 @api_view(["POST"])
 def mark_announcement_seen(request):
-    """Annonce vue, sur tous les appareils du joueur : {key}."""
-    user = request.user
-    if not getattr(user, "is_authenticated", False):
+    """Coche (ou décoche) des nouveautés, sur tous les appareils du joueur : {keys: [...], seen}."""
+    if not getattr(request.user, "is_authenticated", False):
         return Response({"error": "Connexion requise."}, status=401)
 
-    key = request.data.get("key")
-    if key not in ANNOUNCEMENTS:
-        return Response({"error": "Annonce inconnue."}, status=400)
-    if key not in user.seen_announcements:
-        user.seen_announcements = user.seen_announcements + [key]
+    keys = request.data.get("keys")
+    if not isinstance(keys, list) or not keys or any(k not in ANNOUNCEMENTS for k in map(str, keys)):
+        return Response({"error": "Nouveauté inconnue."}, status=400)
+    with transaction.atomic():  # deux cases cochées à la suite ne s'écrasent pas
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        kept = [k for k in user.seen_announcements if k not in keys]
+        user.seen_announcements = kept + (list(dict.fromkeys(keys)) if request.data.get("seen", True) else [])
         user.save(update_fields=["seen_announcements"])
     return Response({"seen_announcements": user.seen_announcements})
 

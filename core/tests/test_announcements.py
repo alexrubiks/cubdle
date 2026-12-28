@@ -1,4 +1,4 @@
-"""Annonces vues : une seule fois par joueur, quel que soit l'appareil."""
+"""Nouveautés cochées : les mêmes sur tous les appareils du joueur."""
 from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
@@ -19,14 +19,22 @@ class AnnouncementTests(TestCase):
         client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
         return client
 
-    def test_seen_on_one_device_is_seen_on_the_other(self):
-        phone, computer = self.device(), self.device()
-        self.assertEqual(computer.get("/api/auth/me/").data["seen_announcements"], [])
+    def seen(self):
+        return self.device().get("/api/auth/me/").data["seen_announcements"]
+
+    def test_checked_on_one_device_is_checked_on_the_other(self):
+        phone = self.device()
         for _ in range(2):  # sans doublon
-            self.assertEqual(phone.post(URL, {"key": "infinite_new_games"}, format="json").status_code, 200)
-        self.assertEqual(computer.get("/api/auth/me/").data["seen_announcements"], ["infinite_new_games"])
+            self.assertEqual(phone.post(URL, {"keys": ["news_online", "new_year"]}, format="json").status_code, 200)
+        self.assertEqual(self.seen(), ["news_online", "new_year"])
+
+    def test_uncheck_keeps_the_others(self):
+        User.objects.update(seen_announcements=["profile", "news_online", "news_badges"])
+        self.device().post(URL, {"keys": ["news_online"], "seen": False}, format="json")
+        self.assertEqual(self.seen(), ["profile", "news_badges"])
 
     def test_refused(self):
-        self.assertEqual(self.device().post(URL, {"key": "profile"}, format="json").status_code, 200)
-        self.assertEqual(self.device().post(URL, {"key": "x"}, format="json").status_code, 400)
-        self.assertEqual(APIClient().post(URL, {"key": "infinite_new_games"}, format="json").status_code, 401)
+        for body in ({"keys": ["x"]}, {"keys": []}, {"keys": "news_online"}, {"keys": [["a"]]}, {"key": "profile"}):
+            self.assertEqual(self.device().post(URL, body, format="json").status_code, 400)
+        self.assertEqual(APIClient().post(URL, {"keys": ["news_online"]}, format="json").status_code, 401)
+        self.assertEqual(self.seen(), [])

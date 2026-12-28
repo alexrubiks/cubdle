@@ -30,13 +30,16 @@ import InfinitePodium from './pages/InfinitePodium';
 import InfiniteNR from './pages/InfiniteNR';
 import Online from './pages/Online';
 import OnlineRoom from './pages/OnlineRoom';
+import News from './pages/News';
+import NewsButton from './components/news/NewsButton';
+import OnlineLogin from './components/online/OnlineLogin';
 import GameRoute from './components/GameRoute';
 import GuessNR from './pages/GuessNR';
 import Archives from './pages/Archives';
 import ArchiveGame from './components/ArchiveGame';
 import NotFound from './pages/NotFound';
 import { isLaunched } from './utils/dates';
-import { canPlayOnline } from './utils/online';
+import { useOnlineLaunched } from './utils/online';
 
 
 export default function App() {
@@ -52,16 +55,23 @@ export default function App() {
     setUser((u) => ({ ...u, ...updatedUser }));
   };
 
+  const today = useParisToday();
+  // Jeu en ligne : ouvert à tous à la date prévue, aux admins et bêta-testeurs avant
+  const onlineLaunched = useOnlineLaunched(today);
+  const online = onlineLaunched || Boolean(user?.is_admin || user?.early_access);
+
   const userContext = useMemo(() => ({
     user,
     openSettings: () => setProfile({ userId: user?.user_id ?? null, view: 'settings' }),
     openProfile: (userId) => userId && setProfile({ userId, view: 'profile' }),
     profileVersion,
+    online,
+    onlineLaunched,
+    setSeenNews: (seen) => setUser((u) => (u ? { ...u, seen_announcements: seen } : u)),
     setBaseGuesses: (baseGuesses) => setUser((u) => (u ? { ...u, base_guesses: baseGuesses } : u)),
-  }), [user, profileVersion]);
+  }), [user, profileVersion, online, onlineLaunched]);
   const openMyProfile = () => setProfile({ userId: user?.user_id ?? null, view: 'profile' });
 
-  const today = useParisToday();
   useVersionCheck();
   const location = useLocation();
 
@@ -82,6 +92,7 @@ export default function App() {
       '/infini/podium': 'Mode infini Podium · Cubdle',
       '/infini/nr': 'Mode infini NR · Cubdle',
       '/online': 'Jeu en ligne · Cubdle',
+      '/nouveautes': 'Nouveautés · Cubdle',
       '/privacy': 'Politique de confidentialité · Cubdle',
       '/legal': 'Mentions légales · Cubdle',
     };
@@ -162,10 +173,11 @@ export default function App() {
     ? page
     : waitingForMe ? null : <Navigate to="/" replace />);
 
-  // Jeu en ligne, en test : admins et bêta-testeurs seulement (le serveur refuse aussi les autres)
-  const onlineRoute = (page) => (canPlayOnline(user)
-    ? page
-    : waitingForMe ? null : <Navigate to="/" replace />);
+  // Jeu en ligne : réservé aux joueurs connectés (le serveur refuse aussi les autres)
+  const onlineRoute = (page) => {
+    if (online) return localStorage.getItem('access_token') ? page : <OnlineLogin />;
+    return waitingForMe ? null : <Navigate to="/" replace />;
+  };
 
   return (
     <UserContext.Provider value={userContext}>
@@ -175,9 +187,12 @@ export default function App() {
       <SideBlocks position="right" />
 
       <div className="flex-1 relative z-30">
-        <div className="account-row w-full flex items-center justify-between px-4 pt-4 z-50">
+        <div className="account-row w-full flex items-center justify-between gap-3 px-4 pt-4 z-50">
           {/* 🔥 Série : en haut à gauche de l'accueil (maj de décembre) */}
-          <div>{location.pathname === '/' && isLaunched(today) && <StreakBadge key={today} />}</div>
+          <div className="flex shrink-0 items-center gap-3">
+            {location.pathname === '/' && isLaunched(today) && <StreakBadge key={today} />}
+            {location.pathname === '/' && online && <NewsButton />}
+          </div>
           <AuthStatus user={user} onAccount={openMyProfile} />
         </div>
         <Routes>
@@ -195,6 +210,7 @@ export default function App() {
           <Route path="/infini/competition" element={infiniteRoute(<InfiniteCompet />)} />
           <Route path="/infini/podium" element={infiniteRoute(<InfinitePodium />)} />
           <Route path="/infini/nr" element={infiniteRoute(<InfiniteNR />)} />
+          <Route path="/nouveautes" element={online ? <News /> : waitingForMe ? null : <Navigate to="/" replace />} />
           <Route path="/online" element={onlineRoute(<Online />)} />
           <Route path="/online/:mode" element={onlineRoute(<Online />)} />
           <Route path="/online/salon/:code" element={onlineRoute(<OnlineRoom key={location.pathname} />)} />

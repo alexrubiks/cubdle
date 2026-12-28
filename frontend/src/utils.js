@@ -49,6 +49,7 @@ export const API_URLS = {
   onlineJoin: `${API_BASE}online/join/`,
   onlineLeave: `${API_BASE}online/leave/`,
   onlineRoom: (code) => `${API_BASE}online/rooms/${code}/`,
+  onlineStatus: `${API_BASE}online/status/`,
   onlineTeams: `${API_BASE}online/teams/`,
 
   // Page /admin (404 pour les non-admins)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { API_URLS } from '../utils';
+import { ONLINE_LAUNCH_DATE } from './dates';
 import { call, post } from './endless';
 
 /*
@@ -7,8 +8,29 @@ import { call, post } from './endless';
  * Le serveur garde tout l'état ; la page le redemande régulièrement.
  */
 
-/** En test : admins et bêta-testeurs seulement. */
-export const canPlayOnline = (user) => Boolean(user?.is_admin || user?.early_access);
+/**
+ * Jeu en ligne ouvert à tous ? À partir de la date prévue, sauf si le serveur dit que c'est repoussé.
+ * (À utiliser dans App ; ailleurs : useUser(), online.)
+ */
+export function useOnlineLaunched(today) {
+  const due = today >= ONLINE_LAUNCH_DATE;
+  const [postponed, setPostponed] = useState(false);
+  useEffect(() => {
+    if (!due) return undefined;
+    let timer;
+    const check = () => call(API_URLS.onlineStatus)
+      .then(({ ok, data }) => {
+        const wait = ok && data.open === false;
+        setPostponed(wait);
+        // Horloge un peu en avance à minuit, ou ouverture repoussée : on redemande de temps en temps
+        if (wait) timer = setTimeout(check, 60_000);
+      })
+      .catch(() => { /* serveur injoignable : les pages le diront */ });
+    check();
+    return () => clearTimeout(timer);
+  }, [due]);
+  return due && !postponed;
+}
 
 export const MODES = {
   coop: { label: 'Coopération', text: 'Cherchez la réponse ensemble, avec des vies communes.' },

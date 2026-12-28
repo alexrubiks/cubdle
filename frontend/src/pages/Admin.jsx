@@ -7,6 +7,7 @@ import NotFound from './NotFound';
 import { GAMES } from '../utils/games';
 import { addDays, formatDateFr, getParisToday, ARCHIVE_START } from '../utils/dates';
 import { clearTeamName, fetchAdminStats, fetchAdminTeams, fetchAdminUsers, updateAdminUser } from '../utils/admin';
+import { NEWS } from '../utils/news';
 import { endlessGame } from '../utils/endless';
 import { validatePseudo, PSEUDO_MAX_LENGTH } from '../utils/pseudo';
 
@@ -54,17 +55,6 @@ function Tile({ label, value, sub }) {
       <span className="font-title text-2xl font-extrabold tabular-nums">{value ?? '—'}</span>
       {sub && <span className="font-body text-[0.6875rem] text-black/50">{sub}</span>}
     </div>
-  );
-}
-
-/** Nombre de joueurs connectés qui ont vu une annonce, depuis le début. */
-function SeenLine({ label, count, children }) {
-  if (count === undefined) return null;
-  const s = count > 1 ? 's' : '';
-  return (
-    <p className="text-center font-body text-xs text-black/60">
-      {label} : vue par <strong>{count}</strong> joueur{s} connecté{s} au total{children}
-    </p>
   );
 }
 
@@ -220,11 +210,13 @@ function StatsTab({ onNotFound }) {
             />
           </div>
         )}
-        <SeenLine label="Annonce des nouveaux modes infinis" count={current?.announcement_seen} />
-        <SeenLine label="Annonce du profil et des badges" count={current?.profile_news_seen}>
-          {' · '}<strong>{current?.profiles_customized}</strong> profil{current?.profiles_customized > 1 ? 's' : ''} personnalisé{current?.profiles_customized > 1 ? 's' : ''}
-        </SeenLine>
-        <SeenLine label="Annonce des badges à collectionner" count={current?.badges_news_seen} />
+        {current && (
+          <p className="text-center font-body text-xs text-black/60">
+            Nouveautés vues (joueurs connectés, au total) :{' '}
+            {NEWS.map((n, i) => <span key={n.key}>{i > 0 && ' · '}{n.title} <strong>{current.news_seen?.[n.key] ?? 0}</strong></span>)}
+            {' · '}Profils personnalisés <strong>{current.profiles_customized}</strong>
+          </p>
+        )}
       </div>
 
       {current && (

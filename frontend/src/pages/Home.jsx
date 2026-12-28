@@ -2,8 +2,7 @@ import { useState } from 'react';
 import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
-import BadgesNews from '../components/badges/BadgesNews';
-import ProfileNews from '../components/profile/ProfileNews';
+import NewYearModal from '../components/news/NewYearModal';
 import MenuButton from '../components/ui/MenuButton';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import { Link } from 'react-router-dom';
@@ -114,9 +113,7 @@ export default function Home() {
           withExtras={isLaunched()}
         />
 
-        {/* La plus ancienne par-dessus : on lit l'annonce du profil avant celle des badges */}
-        <BadgesNews />
-        <ProfileNews />
+        <NewYearModal />
 
         {showLeaderboard && (
           <LeaderboardModal onClose={() => setShowLeaderboard(false)} />

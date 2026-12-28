@@ -7,7 +7,6 @@ import { loadProgress } from '../../utils/localProgress';
 import PlayerName from './PlayerName';
 import EndlessBoard from './EndlessBoard';
 import TeamsBoard from './TeamsBoard';
-import { canPlayOnline } from '../../utils/online';
 import { ENDLESS_GAMES } from '../../utils/endless';
 import { useArchiveDate } from '../../utils/archiveContext';
 import { useUser } from '../../utils/userContext';
@@ -272,16 +271,16 @@ function Row({ player, rank, right, sub, subFull = false, isMe, faded, crowned }
 
 export default function LeaderboardModal({ onClose, initialGame = GENERAL, initialEndless = 'cubeur', initialTeams = false }) {
   const today = getParisToday();
-  const { profileVersion, user } = useUser();
+  const { profileVersion, online } = useUser();
   // Ouvert depuis un jeu en archive : on affiche directement le jour du défi
   const archiveDate = useArchiveDate();
   // Date de référence : jour affiché, ou un jour de la semaine / du mois affiché
   const [date, setDate] = useState(archiveDate ?? today);
   const [activeTab, setActiveTab] = useState(initialGame);
   const [endlessTab, setEndlessTab] = useState(initialEndless);
-  // Équipes de la Coopération en ligne : en test, comme le jeu en ligne
+  // Équipes de la Coopération en ligne
   const [showTeams, setShowTeams] = useState(initialTeams);
-  const teams = showTeams && canPlayOnline(user);
+  const teams = showTeams && online;
   const [period, setPeriod] = useState("day");
   const [showLate, setShowLate] = useState(() => readPref("cubdle_lb_late"));
   const [showPoints, setShowPoints] = useState(() => readPref("cubdle_lb_points"));
@@ -426,7 +425,7 @@ export default function LeaderboardModal({ onClose, initialGame = GENERAL, initi
         {/* PÉRIODE + SÉLECTEUR (communs à tous les onglets, sauf le mode infini) */}
         {infini ? (
           <div className="mt-4 max-[425px]:mt-3 flex flex-col items-center gap-2">
-            {canPlayOnline(user) && (
+            {online && (
               <div className="inline-grid grid-flow-col auto-cols-fr rounded-xl border-2 border-black overflow-hidden">
                 {[[false, 'Solo'], [true, 'Équipes']].map(([value, label]) => (
                   <button

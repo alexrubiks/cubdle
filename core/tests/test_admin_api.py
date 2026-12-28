@@ -96,20 +96,13 @@ class AdminApiTests(TestCase):
         found = {h["hour"]: (h["players"], h["games"]) for h in hours if h["players"] or h["games"]}
         self.assertEqual(found, {0: (1, 1), 9: (1, 0), 21: (1, 2)})
 
-    def test_players_who_saw_the_announcement(self):
-        User.objects.filter(id=self.bob.id).update(seen_announcements=["infinite_new_games"])
+    def test_players_who_saw_each_news(self):
+        User.objects.filter(pk=self.alice.pk).update(seen_announcements=["news_online", "news_badges"])
+        User.objects.filter(pk=self.bob.pk).update(seen_announcements=["news_online", "infinite_new_games"])
         for period in ("day", "month"):
             data = self.client_for(self.admin).get(f"/api/admin/stats/?period={period}&date=2026-12-02").data
-            self.assertEqual((data["announcement_seen"], data["profile_news_seen"]), (1, 0))
-        User.objects.update(seen_announcements=["infinite_new_games", "profile"])
-        data = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data
-        self.assertEqual(data["profile_news_seen"], User.objects.count())
-
-    def test_players_who_saw_the_badges_announcement(self):
-        User.objects.filter(pk=self.alice.pk).update(seen_announcements=["profile", "badges"])
-        User.objects.filter(pk=self.bob.pk).update(seen_announcements=["profile"])
-        data = self.client_for(self.admin).get("/api/admin/stats/?period=day&date=2026-12-02").data
-        self.assertEqual((data["badges_news_seen"], data["profile_news_seen"]), (1, 2))
+            seen = {key: count for key, count in data["news_seen"].items() if count}
+            self.assertEqual(seen, {"news_online": 2, "news_badges": 1})
 
     def test_endless_stats_per_game(self):
         for user, game, found, status, day in (

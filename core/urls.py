@@ -53,6 +53,7 @@ urlpatterns = [
     path('endless/leaderboard/', endless_views.endless_leaderboard),
 
     # Jeu en ligne (404 hors admins et bêta-testeurs)
+    path('online/status/', online_views.online_status),
     path('online/join/', online_views.online_join),
     path('online/leave/', online_views.online_leave),
     path('online/rooms/<str:code>/', online_views.online_room),

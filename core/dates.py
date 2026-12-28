@@ -5,7 +5,8 @@ Règle d'or : on ne doit JAMAIS utiliser date.today() dans le projet.
 Le serveur (Railway) tourne en UTC, alors que le jeu vit à l'heure de Paris
 (settings.TIME_ZONE). timezone.localdate() renvoie la date à Paris.
 """
-from datetime import date as date_cls, timedelta
+from datetime import date as date_cls, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from decouple import config
 from django.utils import timezone
@@ -19,6 +20,21 @@ LAUNCH_DATE = date_cls.fromisoformat(config("CUBDLE_LAUNCH_DATE", default="2026-
 def is_launched(ref=None):
     """True si la maj de décembre est active pour cette date (défaut : aujourd'hui)."""
     return (ref or today()) >= LAUNCH_DATE
+
+
+# Ouverture à tous du jeu en ligne (Coopération, Versus), à minuit heure de Paris. Avant : admins et
+# bêta-testeurs seulement. Pour repousser sans toucher au code : CUBDLE_ONLINE_LAUNCH_DATE sur Railway
+# (le site suit, cf. online_status ; pour avancer, changer aussi ONLINE_LAUNCH_DATE, utils/dates.js).
+ONLINE_LAUNCH_DATE = date_cls.fromisoformat(config("CUBDLE_ONLINE_LAUNCH_DATE", default="2027-01-01"))
+
+
+def is_online_launched():
+    return today() >= ONLINE_LAUNCH_DATE
+
+
+def online_launch_start():
+    """1er instant de l'ouverture du jeu en ligne."""
+    return datetime.combine(ONLINE_LAUNCH_DATE, time.min, tzinfo=ZoneInfo("Europe/Paris"))
 
 
 # Un défi devient rejouable en "archive" ARCHIVE_DELAY_DAYS jours après sa date.

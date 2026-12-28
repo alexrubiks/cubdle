@@ -12,11 +12,8 @@ export const PREF_DEFAULTS = {
   infiniteGridPosition: 'bottom',
   // Versus : décor de la bande animée, 'space' ou 'cubdle' (cf. components/online/stageDrawing.js)
   versusDecor: 'space',
-  // Annonce des nouveaux jeux du mode infini déjà vue (cf. utils/announcements.js)
-  infiniteNewGamesSeen: false,
-  // Annonce du profil et des badges déjà vue
-  profileNewsSeen: false,
-  badgesNewsSeen: false,
+  // Nouveautés cochées sans être connecté (cf. utils/news.js) ; ajoutées au compte à la connexion
+  newsSeen: [],
   // Astuce « guess de base » fermée par la croix (Cubeur et Compétition)
   baseGuessTipDismissed: false,
 };

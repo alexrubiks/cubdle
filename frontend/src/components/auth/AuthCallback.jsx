@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { syncProgress } from "../../utils/localProgress";
 import { getParisToday } from "../../utils/dates";
+import { takeRememberedPage } from "../../utils/afterLogin";
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -17,7 +18,7 @@ export default function AuthCallback() {
         await syncProgress(getParisToday());
       }
 
-      navigate("/");
+      navigate(token ? takeRememberedPage() : "/", { replace: true });
     }
 
     handleCallback();

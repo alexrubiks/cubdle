@@ -22,6 +22,7 @@ from core.leaderboards import GAME_SORT_ORDER, period_bounds, streaks_for_users
 from core.models import DailyProgress, EndlessPlayer, EndlessRun, OnlineTeam, Score, User
 from core import endless
 from core.endless import counted  # parties du mode infini commencées après le lancement
+from core.news import NEWS
 from core.pseudo import validate_pseudo
 
 GAMES = list(GAME_SORT_ORDER)  # cubeur, compet, ranking, podium, nr, location
@@ -141,9 +142,7 @@ def compute_stats(period, day):
             "endless_players": len({run.user_id for run in runs}),
         },
         # depuis le début, quelle que soit la période affichée
-        "announcement_seen": sum("infinite_new_games" in seen for seen in seen_announcements),
-        "profile_news_seen": sum("profile" in seen for seen in seen_announcements),
-        "badges_news_seen": sum("badges" in seen for seen in seen_announcements),
+        "news_seen": {key: sum(key in seen for seen in seen_announcements) for key in NEWS},
         # joueurs ayant enregistré au moins un choix : cube, bannière ou badges affichés
         "profiles_customized": User.objects.filter(
             Q(avatar__isnull=False) | ~Q(banner_color="") | ~Q(banner_pattern="") | Q(shown_badges__isnull=False)

@@ -51,7 +51,7 @@ function SvgButton({ label, onClick, children }) {
 }
 
 /** `x` : centre du titre depuis le bord extérieur ; `width` : largeur du texte (même place avec toute police). */
-function Corner({ right, bottom, fill, icon: Icon, iconStroke = 2.5, label, x, width, onClick, children }) {
+function Corner({ right, bottom, fill, icon: Icon, iconStroke = 2.5, label, x, width, onClick }) {
   const center = right ? W - x : x;
   const y = bottom ? H - 26 : 26;
   const iconWidth = Icon ? ICON + ICON_GAP : 0;
@@ -68,15 +68,14 @@ function Corner({ right, bottom, fill, icon: Icon, iconStroke = 2.5, label, x, w
       />
       {Icon && <Icon x={start} y={y - ICON / 2} width={ICON} height={ICON} strokeWidth={iconStroke} />}
       <text x={start + iconWidth} y={y + 4.8} textLength={width} lengthAdjust="spacingAndGlyphs">{label}</text>
-      {children}
     </SvgButton>
   );
 }
 
-function Globe() {
+export function Globe({ size = 37, ...props }) {
   return (
     <svg
-      x={CX - 18.5} y={CY - 18.5} width={37} height={37} viewBox="0 0 24 24"
+      {...props} width={size} height={size} viewBox="0 0 24 24"
       fill="none" stroke="#0088f7" strokeWidth={1.45} strokeLinecap="round"
     >
       <circle cx="12" cy="12" r="10.4" />
@@ -86,7 +85,7 @@ function Globe() {
   );
 }
 
-export default function HubButtons({ onLeaderboard, onHowToPlay, hasNews }) {
+export default function HubButtons({ onLeaderboard, onHowToPlay }) {
   const navigate = useNavigate();
   return (
     <svg
@@ -94,19 +93,12 @@ export default function HubButtons({ onLeaderboard, onHowToPlay, hasNews }) {
       className="mt-6 block w-[93%] overflow-visible font-title text-[14px] font-extrabold"
     >
       <Corner fill="fill-cubdle-blue" icon={CalendarDays} label="Anciens défis" x={72} width={93} onClick={() => navigate('/archives')} />
-      <Corner right fill="fill-cubdle-red" icon={InfinityIcon} iconStroke={3} label="Mode infini" x={72} width={79} onClick={() => navigate('/infini')}>
-        {hasNews && (
-          <g className="endless-pop" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
-            <circle cx={W - 4} cy={5} r={10.5} className="fill-cubdle-yellow" stroke="#000" strokeWidth={3} />
-            <text x={W - 4} y={9.8} textAnchor="middle">!</text>
-          </g>
-        )}
-      </Corner>
+      <Corner right fill="fill-cubdle-red" icon={InfinityIcon} iconStroke={3} label="Mode infini" x={72} width={79} onClick={() => navigate('/infini')} />
       <Corner bottom fill="fill-cubdle-yellow" icon={Trophy} iconStroke={2} label="Classements" x={72} width={87} onClick={onLeaderboard} />
       <Corner right bottom fill="fill-white" label="Comment jouer" x={70} width={102} onClick={onHowToPlay} />
       <SvgButton label="Jeu en ligne" onClick={() => navigate('/online')}>
         <circle cx={CX} cy={CY} r={26} fill="#fff" stroke="#000" strokeWidth={EDGE * 2} />
-        <Globe />
+        <Globe x={CX - 18.5} y={CY - 18.5} />
       </SvgButton>
     </svg>
   );

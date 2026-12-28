@@ -15,6 +15,7 @@ import unicodedata
 from django.db import IntegrityError, transaction
 
 from core import endless, online_bots
+from core.dates import is_online_launched, online_launch_start
 from core.endless_views import ENGINES, _best_key, serialize_run
 from core.models import OnlineTeam, TeamRun, User
 from core.online_base import OnlineError, majority, pick, play
@@ -287,6 +288,8 @@ def leaderboard(game, user):
     """Meilleure partie de chaque équipe ; à égalité, la première à avoir atteint ce niveau."""
     best = {}
     runs = TeamRun.objects.filter(game=game, found_count__gt=0, team__isnull=False).defer("history", "targets")
+    if is_online_launched():  # les parties de test d'avant l'ouverture ne comptent plus
+        runs = runs.filter(started_at__gte=online_launch_start())
     for run in runs:
         if run.team_id not in best or _best_key(run) < _best_key(best[run.team_id]):
             best[run.team_id] = run

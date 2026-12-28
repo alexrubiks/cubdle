@@ -26,7 +26,7 @@ class User(models.Model):
     badges = models.JSONField(null=True, blank=True)
     # Dernier palier dont l'animation a été vue, par badge (cf. core.badges.new_badges)
     seen_badges = models.JSONField(default=dict, blank=True)
-    # Annonces déjà vues (clés de core.views.ANNOUNCEMENTS), pour ne les montrer qu'une fois par joueur
+    # Nouveautés déjà vues (clés : core/news.py)
     seen_announcements = models.JSONField(default=list, blank=True)
     # Personnalisation du profil (cf. core/profiles.py). Vide = choix par défaut.
     avatar = models.JSONField(null=True, blank=True)        # cube : 9 couleurs, ligne par ligne
