@@ -7,7 +7,6 @@ import { drawCrash, drawCube, drawFlame, drawSky, drawTitle, makeSky } from './s
 const FONT = '"Plus Jakarta Sans", sans-serif';
 const BIG = 700;        // largeur (px) à partir de laquelle on affiche les noms complets
 const CRASH_MS = 1500;
-const NAMED_LANE = 10;   // couloirs plus fins (px) : seul notre nom reste affiché
 const HIT_MS = 420;
 
 /** Se rapproche de `target` à la même vitesse quel que soit le nombre d'images par seconde. */
@@ -16,7 +15,7 @@ const ease = (value, target, ms, dt) => target + (value - target) * Math.exp(-dt
 /** Marge en haut et en bas : presque rien quand la bande est réduite. */
 const marginOf = (H) => (H < 120 ? 3 : 8);
 /** Nom à la taille de son couloir. */
-const fontSize = (size, lane) => Math.max(8.5, Math.min(size, lane * 0.8));
+const fontSize = (size, lane) => Math.max(8, Math.min(size, lane * 0.88));
 
 /** Notre cube est au milieu de la bande. */
 function lanes(players, me) {
@@ -97,10 +96,9 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
       c.fill();
       c.globalAlpha = 1;
     }
-    if (lane < NAMED_LANE && !isMe) return;
     c.font = `700 ${fontSize(W > BIG ? 14 : many ? 10 : 12, isMe ? 99 : lane)}px ${FONT}`;
     c.textBaseline = 'middle';
-    c.lineWidth = 3;
+    c.lineWidth = lane < 12 ? 2 : 3;
     c.strokeStyle = '#000a';
     c.fillStyle = p.found ? '#b8ff9c' : '#fff';
     const label = `${p.found ? '✓ ' : ''}${W > BIG ? p.pseudo : short[id]}`;
@@ -164,7 +162,7 @@ function drawRace(c, s, { W, H, t, dt }) {
     c.globalAlpha = p.left ? 0.4 : 1;
     let name = big ? p.pseudo : short[id];
     while (c.measureText(name).width > nameWidth - 6 && name.length > 2) name = name.slice(0, -1);
-    if (lane >= NAMED_LANE || id === me) c.fillText(name, 8, y);
+    c.fillText(name, 8, y);
     c.globalAlpha = 1;
     const locked = p.blockedUntil > t;
     if (p.wins - a.wins > 0.03) drawFlame(c, x, y, z, t, 1, id);
