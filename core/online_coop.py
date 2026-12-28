@@ -113,7 +113,7 @@ def tick(room, present, now):
         settle(run, present)
         changed = True
     elif online_bots.coop_due(room, run, present, now):
-        online_bots.coop_step(run, present, _propose, _vote)
+        online_bots.coop_step(room, run, present, _propose, _vote)
         settle(run, present)
         changed = True
     if changed:

@@ -8,11 +8,12 @@ Jeu en ligne — Mode test : le salon TEST3136 est complété par des joueurs si
 Réservé, comme tout le jeu en ligne, à ceux qui y ont accès.
 """
 import random
+from collections import namedtuple
 
 from core import endless_grid, endless_podium
 from core.models import Cubeur, Competition, NationalRecord, OnlineMember, User
 from core.online_base import ANSWER_PARAM, GRID_GAMES, OnlineError
-from core.views import _nr_holders
+from core.views import _nr_accepted_ids, _nr_holders
 
 TEST_CODE = "TEST3136"
 
@@ -24,15 +25,21 @@ BOTS = (
     ("Sacha Carrin", "jaune", "orange"),
 )
 
-# Versus : délai avant une réponse, et chance qu'elle soit bonne (du plus fort au plus faible)
-FIRST_ANSWER_MS = (8_000, 50_000)
-NEXT_ANSWER_MS = (1_500, 9_000)
-BEST_ODDS, ODDS_STEP = 0.65, 0.05
+# Versus : délais (ms) avant la 1re réponse et entre deux réponses ; chance que la réponse soit bonne
+# pour le plus fort, et ce que perd chacun des suivants.
+# Coopération : temps mort (s) avant une proposition ; chance qu'elle soit bonne ; chance de voter oui
+# à une bonne et à une mauvaise réponse.
+Level = namedtuple("Level", "first next best step idle good yes_right yes_wrong")
+LEVELS = {
+    "easy": Level((8_000, 50_000), (1_500, 9_000), 0.60, 0.05, 12, 0.35, 0.70, 0.70),
+    "normal": Level((6_000, 30_000), (1_500, 7_000), 0.80, 0.04, 9, 0.50, 0.80, 0.50),
+    "hard": Level((4_000, 18_000), (1_000, 4_000), 0.92, 0.03, 6, 0.75, 0.95, 0.25),
+    "extreme": Level((2_000, 9_000), (500, 2_000), 0.98, 0.01, 4, 0.95, 1, 0.05),
+}
+DEFAULT_LEVEL = "normal"
+
 SKIP_MS = 600        # quand un vrai joueur veut passer la manche, ils suivent un par un
-# Coopération, en secondes depuis le dernier changement
-VOTE_AFTER = 0.9
-PROPOSE_AFTER = 12
-YES_ODDS, GOOD_ODDS = 0.7, 0.35
+VOTE_AFTER = 0.9     # Coopération : secondes entre deux votes
 
 
 def is_test(room):
@@ -41,6 +48,10 @@ def is_test(room):
 
 def is_bot(user_id):
     return user_id < 0
+
+
+def _level(settings):
+    return LEVELS[settings.get("bots", DEFAULT_LEVEL)]
 
 
 def bots_of(room, count, now):
@@ -67,7 +78,7 @@ def plan_round(state, ms):
     state["skip_at"] = 0
     for player in state["players"]:
         if is_bot(player["id"]):
-            player["next"] = ms + random.randint(*FIRST_ANSWER_MS)
+            player["next"] = ms + random.randint(*_level(state["settings"]).first)
 
 
 def _skippers(state, players):
@@ -87,17 +98,18 @@ def versus_due(state, players, ms):
 
 def versus_step(state, players, ms, found, missed):
     """Fait jouer un joueur simulé. `found` et `missed` : fonctions de online_versus."""
+    level = _level(state["settings"])
     asked, waiting = _skippers(state, players)
     if asked and waiting and ms >= state["skip_at"]:
         state["skips"] = [*state["skips"], waiting[0]["id"]]
         state["skip_at"] = ms + SKIP_MS
         return
     for player in _answering(players, ms)[:1]:
-        if random.random() < BEST_ODDS + ODDS_STEP * player["id"]:
+        if random.random() < level.best - level.step * (-player["id"] - 1):
             found(player)
         else:
             missed(player)
-            player["next"] = player["blocked_until"] + random.randint(*NEXT_ANSWER_MS)
+            player["next"] = player["blocked_until"] + random.randint(*level.next)
 
 
 ################################################################################
@@ -121,7 +133,7 @@ def coop_due(room, run, present, now):
     idle = (now - room.active_at).total_seconds()
     if run.proposals:
         return idle >= VOTE_AFTER and _undecided(run, bots) is not None
-    return idle >= PROPOSE_AFTER
+    return idle >= _level(room.settings).idle
 
 
 def _random_answer(game):
@@ -142,14 +154,25 @@ def _good_answer(run):
     return key
 
 
-def coop_step(run, present, propose, vote):
+def _is_good(run, key):
+    target = run.targets[-1]
+    if run.game == "nr":
+        return key in _nr_accepted_ids(NationalRecord.objects.get(id=target))
+    if run.game == "podium":
+        return key in [e.cubeur_id for e in endless_podium._load(target).entries]
+    return key == target
+
+
+def coop_step(room, run, present, propose, vote):
     """Un vote ou une proposition. `propose` et `vote` : fonctions de online_coop."""
+    level = _level(room.settings)
     bots = [i for i in present if is_bot(i)]
     if run.proposals:
         proposal, voter = _undecided(run, bots)
-        vote(proposal, voter, random.random() < YES_ODDS)
+        good = run.awaiting_starter or _is_good(run, proposal["key"])
+        vote(proposal, voter, random.random() < (level.yes_right if good else level.yes_wrong))
         return
-    good = not run.awaiting_starter and random.random() < GOOD_ODDS
+    good = not run.awaiting_starter and random.random() < level.good
     answer = _good_answer(run) if good else _random_answer(run.game)
     try:
         propose(run, User(id=random.choice(bots)), {

@@ -1,6 +1,6 @@
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { ENDLESS_GAMES } from '../../utils/endless';
-import { CHOICES, DIFFICULTY_LABELS, TYPE_LABELS, joinList } from '../../utils/online';
+import { BOT_LABELS, CHOICES, DIFFICULTY_LABELS, TYPE_LABELS, joinList } from '../../utils/online';
 import { CARD } from './OnlineUI';
 
 const gameLabel = (slug) => ENDLESS_GAMES.find((g) => g.slug === slug).label;
@@ -135,8 +135,12 @@ function SettingsSummary({ mode, settings, hostName }) {
 export default function RoomSettings({ room, onChange }) {
   const { mode, settings } = room;
   const Editor = mode === 'coop' ? CoopSettings : VersusSettings;
+  const bots = settings.bots ?? 'normal';
   return (
     <section className={`${CARD} flex flex-col gap-4`}>
+      {room.test && room.is_host && (
+        <Stepper name="bots" label="Joueurs simulés" shown={BOT_LABELS[bots]} settings={{ bots }} onChange={onChange} />
+      )}
       {room.is_host
         ? <Editor settings={settings} onChange={onChange} />
         : <SettingsSummary mode={mode} settings={settings} hostName={room.players.find((p) => p.is_host)?.pseudo ?? '…'} />}

@@ -29,8 +29,10 @@ export const CHOICES = {
   chrono: range(5, 30, 5),
   target: range(2, 10),
   hints: [false, true],
+  bots: ['easy', 'normal', 'hard', 'extreme'],  // mode test (cf. core/online_bots.py)
 };
 export const TYPE_LABELS = { race: 'Course', battle: 'Battle Royale' };
+export const BOT_LABELS = { easy: 'Nuls', normal: 'Moyens', hard: 'Forts', extreme: 'Monstrueux' };
 export const DIFFICULTY_LABELS = { easy: 'Facile', normal: 'Normal', hard: 'Difficile', extreme: 'Extrême' };
 
 // ─── Derniers réglages, repris quand on crée un salon (sur cet appareil) ─────

@@ -2,7 +2,7 @@
 from unittest.mock import patch
 
 from core.models import OnlineMember, OnlineTeam, TeamRun, User
-from core.online_bots import TEST_CODE
+from core.online_bots import LEVELS, TEST_CODE
 from core.tests.test_online_games import OnlineGameCase
 
 
@@ -60,8 +60,26 @@ class BotVersusTests(BotCase):
                 self.assertTrue(self.poll(0).data["playing"])
                 self.clients[0].post("/api/online/leave/")
 
+    def test_level_can_be_changed_only_here(self):
+        self.join(0)
+        self.assertEqual(self.act(0, "settings", settings={"bots": "extreme"}).data["settings"]["bots"], "extreme")
+        self.assertEqual(self.act(0, "settings", settings={"bots": "dieu"}).status_code, 400)
+        r = self.clients[1].post(
+            "/api/online/join/", {"code": "AUTRE", "mode": "versus", "settings": {"bots": "easy"}}, format="json")
+        self.assertNotIn("bots", r.data["settings"])
+
+    def test_stronger_bots_find_faster(self):
+        seconds = {}
+        for level in ("easy", "extreme"):
+            self.launch(1, type="race", games=["nr"], target=10, bots=level)
+            start = self.now
+            self.play(lambda d: d["on_result"])
+            seconds[level] = (self.now - start).total_seconds()
+            self.act(0, "lobby")
+        self.assertLess(seconds["extreme"], seconds["easy"])
+
     def test_bots_follow_a_skip(self):
-        with patch("core.online_bots.FIRST_ANSWER_MS", (90_000, 90_000)):
+        with patch.dict("core.online_bots.LEVELS", normal=LEVELS["normal"]._replace(first=(90_000, 90_000))):
             self.launch(1, type="race", games=["nr"])
             self.act(0, "skip", round=1, on=True)
             data = self.play(lambda d: d["game"]["round"] == 2)
@@ -90,7 +108,7 @@ class BotCoopTests(BotCase):
 
     def test_bots_vote_on_a_real_proposal(self):
         self.launch(1, game="nr")
-        with patch("core.online_bots.YES_ODDS", 1):
+        with patch.dict("core.online_bots.LEVELS", normal=LEVELS["normal"]._replace(yes_right=1, yes_wrong=1)):
             wca_id = self.records[0].wca_id
             self.act(0, "propose", level=1, starter=False, wca_id=wca_id)
             data = self.play(lambda d: d["game"]["event"])

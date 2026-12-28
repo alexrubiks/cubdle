@@ -56,10 +56,13 @@ DEFAULTS = {
 #####  RÉGLAGES  ###############################################################
 ################################################################################
 
-def clean_settings(mode, changes):
+def clean_settings(mode, changes, code=None):
     """Garde les réglages connus et valides de `changes` ; les autres sont ignorés."""
     if not isinstance(changes, dict):
         return {}
+    if code == online_bots.TEST_CODE and changes.get("bots") in online_bots.LEVELS:
+        others = {key: value for key, value in changes.items() if key != "bots"}
+        return {"bots": changes["bots"], **clean_settings(mode, others)}
     if mode == OnlineRoom.MODE_COOP:
         return {"game": changes["game"]} if changes.get("game") in GAMES else {}
 
@@ -231,7 +234,7 @@ def _create_room(code, mode, settings, user, now):
         with transaction.atomic():
             return OnlineRoom.objects.create(
                 code=code, mode=mode, host=user, active_at=now,
-                settings={**DEFAULTS[mode], **clean_settings(mode, settings)},
+                settings={**DEFAULTS[mode], **clean_settings(mode, settings, code)},
             )
     except IntegrityError:  # deux joueurs créent le même salon au même instant : le 2e le rejoint
         return locked_room(code)
@@ -279,7 +282,7 @@ def join(user, code, mode=None, settings=None, back=False):
     # Salon vide : le nouvel arrivant peut le reprendre dans l'autre mode
     if not members and not room.playing and mode and room.mode != mode:
         room.mode = mode
-        room.settings = {**DEFAULTS[mode], **clean_settings(mode, settings)}
+        room.settings = {**DEFAULTS[mode], **clean_settings(mode, settings, code)}
 
     if not any(m.user_id == user.id for m in members):
         if room.members.count() >= MAX_PLAYERS:  # un joueur simulé laisse sa place
@@ -349,7 +352,7 @@ def _host_only(room, member):
 
 def _set_settings(room, member, data):
     _host_only(room, member)
-    changes = clean_settings(room.mode, data.get("settings"))
+    changes = clean_settings(room.mode, data.get("settings"), room.code)
     if not changes:
         raise OnlineError("Réglage inconnu.")
     room.settings = {**room.settings, **changes}
