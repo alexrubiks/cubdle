@@ -239,6 +239,31 @@ export function useStartAtTop() {
   useLayoutEffect(() => { window.scrollTo(0, 0); }, []);
 }
 
+const KEYBOARD_MIN = 150; // px : plus que la barre d'adresse, moins qu'un clavier
+
+/**
+ * Vrai tant que le clavier du téléphone est affiché, d'après la hauteur visible de la page. Le champ
+ * sélectionné ne suffit pas : sur Android, on peut fermer le clavier sans le quitter.
+ */
+export function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return undefined;
+    const full = { width: 0, height: 0 }; // plus grande hauteur vue, pour l'orientation actuelle
+    const update = () => {
+      const height = viewport.height * viewport.scale; // scale : page zoomée
+      if (window.innerWidth !== full.width) Object.assign(full, { width: window.innerWidth, height: 0 });
+      full.height = Math.max(full.height, height, window.innerHeight);
+      setOpen(full.height - height > KEYBOARD_MIN);
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    return () => viewport.removeEventListener('resize', update);
+  }, []);
+  return open;
+}
+
 // ─── Noms des joueurs ────────────────────────────────────────────────────────
 
 /** Noms courts { user_id: nom } : le prénom seul, avec l'initiale du nom si deux joueurs ont le même. */

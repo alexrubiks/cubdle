@@ -86,7 +86,7 @@ export function Lives({ lives, max, lostAt }) {
  * `resetKey` : le champ se vide quand cette valeur change ; `children` : posé par-dessus le champ.
  * `source` : { url(query, exclude), id(item), name(item), placeholder } selon le jeu.
  */
-export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus, onBlur, resetKey, children }) {
+export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus, resetKey, children }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -138,7 +138,6 @@ export function EndlessSearch({ source, excludeIds, blocked, onPick, onFocus, on
         autoComplete="off"
         spellCheck={false}
         onFocus={onFocus}
-        onBlur={onBlur}
         enterKeyHint="search"
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {

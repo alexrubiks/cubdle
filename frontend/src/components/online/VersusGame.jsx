@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { EndlessSearch, Lives } from '../endless/EndlessUI';
 import { ENDLESS_CONFIGS, answerOf } from '../endless/configs';
 import { endlessGame } from '../../utils/endless';
-import { joinList, shortNames, useSecondsLeft } from '../../utils/online';
+import { joinList, shortNames, useKeyboardOpen, useSecondsLeft } from '../../utils/online';
 import { GridBoard, QuizBoard } from './OnlineBoard';
 import QuitButton from './QuitButton';
 import VersusOver from './VersusOver';
@@ -100,7 +100,7 @@ export default function VersusGame({ room, act, onQuit }) {
   const [last, setLast] = useState(game);   // la dernière manche reste affichée pendant l'arrivée du vainqueur
   if (!over && last !== game) setLast(game);
   const [done, setDone] = useState(over); // page rechargée après la partie : directement l'écran de fin
-  const [typing, setTyping] = useState(false);
+  const keyboardOpen = useKeyboardOpen(); // la bande se réduit pour lui laisser la place
   const [firstEvent] = useState(game.event?.id); // page rechargée : on ne remontre pas l'ancien message
 
   useEffect(() => {
@@ -132,12 +132,12 @@ export default function VersusGame({ room, act, onQuit }) {
     if (mine.blockedUntil > performance.now()) return;
     act('guess', { round: game.round, ...answerOf(config, item) });
   };
-  // Téléphone : la bande se réduit pour laisser la place au clavier
+  // Téléphone : la bande, la question et le champ restent visibles au-dessus du clavier
   const phone = () => window.matchMedia('(pointer: coarse), (max-width: 700px)').matches;
 
   return (
     <div className="flex flex-col items-center pb-10">
-      <VersusStage game={game} me={me} mini={typing}>
+      <VersusStage game={game} me={me} mini={keyboardOpen}>
         {event && <StageMessage key={event.id} text={eventText(event, me, shortNames(game.players))} ms={over ? 4000 : 3600} />}
       </VersusStage>
       {board && (
@@ -152,8 +152,7 @@ export default function VersusGame({ room, act, onQuit }) {
                 blocked={false}
                 resetKey={game.round}
                 onPick={guess}
-                onFocus={() => { if (phone()) { setTyping(true); window.scrollTo(0, 0); } }}
-                onBlur={() => setTyping(false)}
+                onFocus={() => { if (phone()) window.scrollTo(0, 0); }}
               >
                 {mine.blockedUntil > 0 && <LockBar key={mine.blockedUntil} until={mine.blockedUntil} duration={mine.blockedFor} />}
               </EndlessSearch>
