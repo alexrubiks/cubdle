@@ -1,0 +1,159 @@
+"""
+Jeu en ligne — Mode test : le salon TEST3136 est complété par des joueurs simulés.
+
+- ils n'existent pas dans la base (ids négatifs, recréés à chaque demande) et sont toujours prêts ;
+- ils jouent selon l'heure, comme le reste (cf. online.py) : rien ne tourne quand personne ne regarde ;
+- rien de ce qui se passe dans ce salon n'est classé (cf. online_coop._acted).
+
+Réservé, comme tout le jeu en ligne, à ceux qui y ont accès.
+"""
+import random
+
+from core import endless_grid, endless_podium
+from core.models import Cubeur, Competition, NationalRecord, OnlineMember, User
+from core.online_base import ANSWER_PARAM, GRID_GAMES, OnlineError
+from core.views import _nr_holders
+
+TEST_CODE = "TEST3136"
+
+BOTS = (
+    ("Tom Lanterne", "vert", "vert-fonce"), ("Inès Quillier", "violet", "violet-fonce"),
+    ("Basile Marsac", "rouge", "bordeaux"), ("Zoé Ormont", "rose", "rouge"),
+    ("Malo Kerdreux", "turquoise", "vert-fonce"), ("Jade Falque", "orange", "marron"),
+    ("Tom Verdier", "beige", "marron"), ("Léonie Bastide", "gris", "gris-fonce"),
+    ("Sacha Carrin", "jaune", "orange"),
+)
+
+# Versus : délai avant une réponse, et chance qu'elle soit bonne (du plus fort au plus faible)
+FIRST_ANSWER_MS = (8_000, 50_000)
+NEXT_ANSWER_MS = (1_500, 9_000)
+BEST_ODDS, ODDS_STEP = 0.65, 0.05
+SKIP_MS = 600        # quand un vrai joueur veut passer la manche, ils suivent un par un
+# Coopération, en secondes depuis le dernier changement
+VOTE_AFTER = 0.9
+PROPOSE_AFTER = 12
+YES_ODDS, GOOD_ODDS = 0.7, 0.35
+
+
+def is_test(room):
+    return room.code == TEST_CODE
+
+
+def is_bot(user_id):
+    return user_id < 0
+
+
+def bots_of(room, count, now):
+    """Les `count` premiers joueurs simulés que le créateur n'a pas virés."""
+    starters = {
+        "cubeur": Cubeur.objects.order_by("id").values_list("id", flat=True).first(),
+        "compet": Competition.objects.order_by("id").values_list("id", flat=True).first(),
+    }
+    bots = []
+    for i, (name, a, b) in enumerate(BOTS, start=1):
+        if -i in room.kicked or len(bots) >= count:
+            continue
+        user = User(id=-i, wca_id=f"BOT{i}", pseudo=name, avatar=[a, b] * 4 + [a])
+        bots.append(OnlineMember(room=room, user=user, joined_at=now, last_seen=now, ready=True, starters=starters))
+    return bots
+
+
+################################################################################
+#####  VERSUS  #################################################################
+################################################################################
+
+def plan_round(state, ms):
+    """Début de manche : moment de la première réponse de chacun."""
+    state["skip_at"] = 0
+    for player in state["players"]:
+        if is_bot(player["id"]):
+            player["next"] = ms + random.randint(*FIRST_ANSWER_MS)
+
+
+def _skippers(state, players):
+    """(un vrai joueur veut passer, joueurs simulés qui n'ont pas encore suivi)."""
+    asked = any(not is_bot(i) for i in state["skips"])
+    return asked, [p for p in players if is_bot(p["id"]) and p["id"] not in state["skips"]]
+
+
+def _answering(players, ms):
+    return [p for p in players if is_bot(p["id"]) and not p["found"] and p["next"] <= ms]
+
+
+def versus_due(state, players, ms):
+    asked, waiting = _skippers(state, players)
+    return bool(_answering(players, ms)) or (asked and bool(waiting) and ms >= state["skip_at"])
+
+
+def versus_step(state, players, ms, found, missed):
+    """Fait jouer un joueur simulé. `found` et `missed` : fonctions de online_versus."""
+    asked, waiting = _skippers(state, players)
+    if asked and waiting and ms >= state["skip_at"]:
+        state["skips"] = [*state["skips"], waiting[0]["id"]]
+        state["skip_at"] = ms + SKIP_MS
+        return
+    for player in _answering(players, ms)[:1]:
+        if random.random() < BEST_ODDS + ODDS_STEP * player["id"]:
+            found(player)
+        else:
+            missed(player)
+            player["next"] = player["blocked_until"] + random.randint(*NEXT_ANSWER_MS)
+
+
+################################################################################
+#####  COOPÉRATION  ############################################################
+################################################################################
+
+def _undecided(run, bots):
+    """(proposition, joueur simulé qui n'a pas encore voté) ou None."""
+    for proposal in run.proposals:
+        voted = {*proposal["yes"], *proposal["no"]}
+        waiting = [i for i in bots if i not in voted]
+        if waiting:
+            return proposal, random.choice(waiting)
+    return None
+
+
+def coop_due(room, run, present, now):
+    bots = [i for i in present if is_bot(i)]
+    if not bots:
+        return False
+    idle = (now - room.active_at).total_seconds()
+    if run.proposals:
+        return idle >= VOTE_AFTER and _undecided(run, bots) is not None
+    return idle >= PROPOSE_AFTER
+
+
+def _random_answer(game):
+    if game in GRID_GAMES:
+        return random.choice(endless_grid.GAMES[game].order())
+    if game == "nr":
+        return random.choice(list(_nr_holders()))
+    return Cubeur.objects.order_by("?").values_list("id", flat=True).first()
+
+
+def _good_answer(run):
+    key = run.targets[-1]
+    if run.game == "nr":
+        return NationalRecord.objects.get(id=key).wca_id
+    if run.game == "podium":
+        places = [e.cubeur_id for e in endless_podium._load(key).entries]
+        return random.choice([i for i in places if i not in run.guesses] or places)
+    return key
+
+
+def coop_step(run, present, propose, vote):
+    """Un vote ou une proposition. `propose` et `vote` : fonctions de online_coop."""
+    bots = [i for i in present if is_bot(i)]
+    if run.proposals:
+        proposal, voter = _undecided(run, bots)
+        vote(proposal, voter, random.random() < YES_ODDS)
+        return
+    good = not run.awaiting_starter and random.random() < GOOD_ODDS
+    answer = _good_answer(run) if good else _random_answer(run.game)
+    try:
+        propose(run, User(id=random.choice(bots)), {
+            "level": run.level, "starter": run.awaiting_starter, ANSWER_PARAM[run.game]: answer,
+        })
+    except OnlineError:
+        pass  # nom déjà essayé : un autre viendra à la prochaine demande

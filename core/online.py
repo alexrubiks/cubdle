@@ -16,7 +16,7 @@ from datetime import timedelta
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from core import online_coop, online_versus
+from core import online_bots, online_coop, online_versus
 from core.endless import RULES
 from core.models import Competition, Cubeur, OnlineMember, OnlineRoom
 from core.online_base import OnlineError
@@ -109,7 +109,10 @@ def _changed(room, now, starting=False):
 
 
 def _members(room):
-    return list(room.members.select_related("user"))
+    members = list(room.members.select_related("user"))
+    if members and online_bots.is_test(room):
+        members += online_bots.bots_of(room, MAX_PLAYERS - len(members), timezone.now())
+    return members
 
 
 def _fix_host(room, members, now):
@@ -143,7 +146,7 @@ def _start(room, members, now):
 def _tick_game(room, members, now):
     present = present_ids(members, now)
     if room.mode == OnlineRoom.MODE_COOP:
-        changed = online_coop.tick(room, present)
+        changed = online_coop.tick(room, present, now)
     else:
         changed = online_versus.tick(room, {m.user_id for m in members}, present, now)
     room.on_result = not room.playing
@@ -160,7 +163,7 @@ def refresh(room, now=None):
     gone = [m for m in members if m.last_seen <= now - REMOVED_AFTER]
     if gone:
         OnlineMember.objects.filter(pk__in=[m.pk for m in gone]).delete()
-        members = [m for m in members if m not in gone]
+        members = _members(room)
         _changed(room, now)
     host_before = room.host_id
     _fix_host(room, members, now)
@@ -200,7 +203,8 @@ def needs_refresh(room, members, now):
         present = present_ids(members, now)
         if room.mode == OnlineRoom.MODE_COOP:
             # Sans joueur déconnecté, les votes sont tranchés tout de suite par `act`
-            return len(present) < len(members) and online_coop.needs_tick(room, present)
+            waiting = len(present) < len(members) or online_bots.is_test(room)
+            return waiting and online_coop.needs_tick(room, present, now)
         return online_versus.needs_tick(room, {m.user_id for m in members}, present, now)
     all_ready = _all_ready(room, members, now)
     return all_ready != (room.starts_at is not None) or (all_ready and now >= room.starts_at)
@@ -252,6 +256,10 @@ def join(user, code, mode=None, settings=None, back=False):
         mode = None
 
     room = locked_room(code)
+    if room and mode and online_bots.is_test(room) and not room.members.exists():
+        room.team_runs.all().delete()  # mode test : on repart de zéro à chaque fois
+        room.delete()
+        room = None
     if room and room.active_at < now - ROOM_KEPT and not any(
         is_connected(m, now) for m in room.members.all()
     ):
@@ -274,7 +282,7 @@ def join(user, code, mode=None, settings=None, back=False):
         room.settings = {**DEFAULTS[mode], **clean_settings(mode, settings)}
 
     if not any(m.user_id == user.id for m in members):
-        if len(members) >= MAX_PLAYERS:
+        if room.members.count() >= MAX_PLAYERS:  # un joueur simulé laisse sa place
             raise OnlineError(f"Ce salon est complet ({MAX_PLAYERS}/{MAX_PLAYERS}).", 409, "full")
         leave_current(user, now, keep=room)
         OnlineMember.objects.create(
@@ -369,6 +377,9 @@ def _back_to_lobby(room, member, data):
 
 def _kick(room, member, data):
     _host_only(room, member)
+    if online_bots.is_test(room) and data.get("user_id") in range(-len(online_bots.BOTS), 0):
+        room.kicked = [*room.kicked, data["user_id"]]
+        return
     target = room.members.filter(user_id=data.get("user_id")).exclude(pk=member.pk).first()
     if target is None:
         raise OnlineError("Ce joueur n'est plus dans le salon.", 404)
@@ -378,6 +389,8 @@ def _kick(room, member, data):
 
 def _set_team_name(room, member, data):
     """Nom de l'équipe formée par les joueurs du salon : n'importe lequel d'entre eux peut le changer."""
+    if online_bots.is_test(room):
+        raise OnlineError("Pas de nom d'équipe en mode test.")
     ids = list(room.members.values_list("user_id", flat=True))
     if room.mode != OnlineRoom.MODE_COOP or len(ids) < MIN_PLAYERS:
         raise OnlineError("Il faut être au moins 2 pour faire une équipe.")

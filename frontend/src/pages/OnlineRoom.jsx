@@ -108,6 +108,11 @@ function Lobby({ room, act, changeSettings, onLeave }) {
           </div>
           <CopyLink code={room.code} />
         </div>
+        {room.test && (
+          <p className="rounded-lg bg-black/5 px-3 py-2 font-body text-[13px]">
+            <b>Mode test</b> : les autres joueurs sont simulés et rien n'est classé. Vire-les pour tester à moins de 10.
+          </p>
+        )}
         <PlayerList players={room.players} canKick={room.is_host} onKick={(id) => act('kick', { user_id: id })} />
         {room.team_name !== null && <TeamName key={room.players.map((p) => p.user_id).join()} name={room.team_name} act={act} />}
       </section>

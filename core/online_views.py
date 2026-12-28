@@ -18,7 +18,7 @@ from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from core import online, online_coop, online_versus
+from core import online, online_bots, online_coop, online_versus
 from core.endless import RULES
 from core.admin_api import has_early_access
 from core.models import OnlineRoom
@@ -69,7 +69,7 @@ def _game(room, members, user, now, known):
 
 
 def _team_name(room, members):
-    if room.mode != OnlineRoom.MODE_COOP or len(members) < online.MIN_PLAYERS:
+    if room.mode != OnlineRoom.MODE_COOP or len(members) < online.MIN_PLAYERS or online_bots.is_test(room):
         return None
     team = online_coop.team_of([m.user_id for m in members], create=False)
     return team.name if team else ""
@@ -83,6 +83,7 @@ def serialize_room(room, members, user, now=None, known=None):
         "code": room.code,
         "mode": room.mode,
         "settings": room.settings,
+        "test": online_bots.is_test(room),
         "max_players": online.MAX_PLAYERS,
         "min_players": online.MIN_PLAYERS,
         "is_host": room.host_id == user.id,

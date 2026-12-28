@@ -14,7 +14,7 @@ import unicodedata
 
 from django.db import IntegrityError, transaction
 
-from core import endless
+from core import endless, online_bots
 from core.endless_views import ENGINES, _best_key, serialize_run
 from core.models import OnlineTeam, TeamRun, User
 from core.online_base import OnlineError, majority, pick, play
@@ -102,7 +102,7 @@ def _send(run, proposal):
            guess=result.get("guess"), finished=result.get("finished"), lives=run.lives)
 
 
-def tick(room, present):
+def tick(room, present, now):
     """Ce qui dépend du temps. Renvoie True si la partie a changé."""
     run = last_run(room)
     if run is None or run.status != TeamRun.STATUS_ACTIVE:
@@ -112,15 +112,20 @@ def tick(room, present):
     if unsettled(run, present):
         settle(run, present)
         changed = True
+    elif online_bots.coop_due(room, run, present, now):
+        online_bots.coop_step(run, present, _propose, _vote)
+        settle(run, present)
+        changed = True
     if changed:
         run.save()
         room.playing = run.status == TeamRun.STATUS_ACTIVE
     return changed
 
 
-def needs_tick(room, present):
+def needs_tick(room, present, now):
     run = last_run(room)
-    return run is None or run.status != TeamRun.STATUS_ACTIVE or unsettled(run, present)
+    return run is None or run.status != TeamRun.STATUS_ACTIVE or unsettled(run, present) \
+        or online_bots.coop_due(room, run, present, now)
 
 
 ################################################################################
@@ -131,7 +136,8 @@ def _acted(run, user):
     if user.id in run.actors:
         return
     run.actors = [*run.actors, user.id]
-    if len(run.actors) >= 2:  # seul, on ne fait pas une équipe
+    # Seul, on ne fait pas une équipe ; les parties du mode test ne sont pas classées
+    if len(run.actors) >= 2 and not online_bots.is_test(run.room):
         run.team = team_of(run.actors)
 
 

@@ -14,7 +14,7 @@ avant la fin de la manche.
 """
 import random
 
-from core import endless, endless_grid, endless_nr, endless_podium
+from core import endless, endless_grid, endless_nr, endless_podium, online_bots
 from core.endless_views import ENGINES
 from core.models import NationalRecord, TeamRun
 from core.online_base import GRID_GAMES, OnlineError, majority, pick, play
@@ -144,6 +144,7 @@ def _next_round(state, now):
     state.update(started=_ms(now), deadline=_ms(now) + ROUND_MS, first=None, skips=[])
     for player in state["players"]:
         player.update(guesses=[], errors=0, blocked_until=0, found=False)
+    online_bots.plan_round(state, _ms(now))
     return True
 
 
@@ -217,7 +218,7 @@ def _due(state, member_ids, present, now):
     if _ms(now) > state["deadline"] + GRACE_MS:
         return True
     votes, need = _skip_votes(state, present)
-    return votes >= need
+    return votes >= need or online_bots.versus_due(state, active(state), _ms(now))
 
 
 def needs_tick(room, member_ids, present, now):
@@ -247,12 +248,25 @@ def tick(room, member_ids, present, now):
         _end_round(state, room, now, passed=True)
     elif _ms(now) > state["deadline"] + GRACE_MS or all(p["found"] for p in active(state)):
         _end_round(state, room, now)
+    else:
+        online_bots.versus_step(
+            state, active(state), _ms(now),
+            found=lambda player: _found(state, player, room, now),
+            missed=lambda player: _missed(player, now),
+        )
     return True
 
 
 ################################################################################
 #####  ACTIONS  ################################################################
 ################################################################################
+
+def _missed(player, now):
+    """Mauvaise réponse : bloqué, de plus en plus longtemps."""
+    player["errors"] += 1
+    lock = min(LOCK_MAX_MS, LOCK_FIRST_MS + LOCK_STEP_MS * (player["errors"] - 1))
+    player["blocked_until"] = _ms(now) + lock
+
 
 def _guess(state, player, data, room, now):
     if player["found"]:
@@ -265,13 +279,14 @@ def _guess(state, player, data, room, now):
     result = play(run, key)
     player["guesses"] = [*player["guesses"], key]
     if not result["correct"]:
-        player["errors"] += 1
-        lock = min(LOCK_MAX_MS, LOCK_FIRST_MS + LOCK_STEP_MS * (player["errors"] - 1))
-        player["blocked_until"] = _ms(now) + lock
+        _missed(player, now)
         return
     if state["game"] == "podium" and not result.get("finished"):
         return  # il reste des places à trouver
+    _found(state, player, room, now)
 
+
+def _found(state, player, room, now):
     player["found"] = True
     if not is_battle(state):
         state["first"] = player["id"]
