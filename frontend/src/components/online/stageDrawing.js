@@ -109,7 +109,7 @@ export function drawCrash(c, cube, H, z, u) {
 
 /** Nom du jeu, affiché une seconde au début de la manche. `u` : secondes écoulées. */
 export function drawTitle(c, text, W, H, u) {
-  if (u > 1) return;
+  if (u < 0 || u > 1) return;
   c.save();
   c.globalAlpha = Math.min(1, (1 - u) * 2);
   c.font = `700 ${40 + u * 14}px Arimo, Arial`;

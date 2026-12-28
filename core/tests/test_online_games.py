@@ -234,19 +234,23 @@ class CoopTests(OnlineGameCase):
         self.assertEqual(self.poll(0).data["game"]["lives"], 5)
         self.assertEqual(TeamRun.objects.count(), 2)
 
-    def test_only_the_host_decides_after_the_game(self):
+    def test_everyone_votes_to_play_again(self):
         self.launch(3, game="nr")
         self.lose(3)
         self.assertTrue(self.poll(1).data["on_result"])
-        for action in ("rematch", "lobby"):
-            self.assertEqual(self.act(1, action).status_code, 403)
-        self.act(0, "rematch")
+        self.assertEqual(self.act(1, "lobby").status_code, 403)  # réservé au créateur
+        for i in (0, 1):
+            self.act(i, "ready", ready=True)
+        data = self.poll(1).data
+        self.assertEqual(([p["ready"] for p in data["players"]], data["starts_in"]), ([True, True, False], None))
+        self.act(2, "ready", ready=True)
         data = self.poll(1).data
         self.assertEqual((data["on_result"], data["starts_in"]), (True, 3000))
         self.wait(3.1, 0, 1, 2)
         data = self.poll(1).data
         self.assertEqual((data["playing"], data["on_result"], data["game"]["level"]), (True, False, 1))
         self.lose(3)
+        self.act(1, "ready", ready=True)
         self.act(0, "lobby")
         data = self.poll(1).data
         self.assertEqual((data["on_result"], data["ready"]), (False, False))
@@ -255,9 +259,9 @@ class CoopTests(OnlineGameCase):
         self.launch(3, game="nr")
         self.lose(3)
         self.clients[0].post("/api/online/leave/")
-        self.assertEqual(self.act(1, "rematch").status_code, 200)
+        self.assertTrue(self.poll(1).data["is_host"])
         self.clients[1].post("/api/online/leave/")
-        self.assertEqual(self.act(2, "rematch").status_code, 400)  # seul, on ne rejoue pas
+        self.assertIsNone(self.act(2, "ready", ready=True).data["starts_in"])  # seul, on ne rejoue pas
         self.wait(100)
         self.assertFalse(self.join(2).data["on_result"])           # salon vide entre-temps
 
@@ -390,6 +394,41 @@ class VersusTests(OnlineGameCase):
         self.assertEqual((r.data["game"]["status"], r.data["game"]["winner"]), ("over", self.users[1].id))
         self.assertEqual([p["wins"] for p in r.data["players"]], [0, 1, 0])
 
+    def win(self, i, rounds):
+        for _ in range(rounds):
+            self.guess(i, self.right())
+
+    def test_race_goes_on_until_enough_players_finish(self):
+        self.launch(4, type="race", target=2, finishers=2, games=["nr"])
+        self.win(1, 2)
+        self.assertEqual((self.state["status"], self.state["event"]["place"]), ("play", 1))
+        self.assertEqual(self.guess(1, self.right()).status_code, 403)  # arrivé : il regarde
+        self.assertIn("tries", self.game(1)["players"][0])
+        self.assertEqual(self.game(0)["skips_needed"], 2)               # 3 joueurs encore en piste
+        self.win(3, 1)
+        self.win(0, 2)
+        game = self.game(2)
+        self.assertEqual((game["status"], game["winner"]), ("over", self.users[1].id))
+        self.assertEqual(game["ranking"], [self.users[i].id for i in (1, 0, 3, 2)])
+        self.assertEqual([m.wins for m in self.room.members.order_by("user_id")], [0, 1, 0, 0])
+
+    def test_race_stops_when_one_player_is_left(self):
+        self.launch(3, type="race", target=2, finishers=9, games=["nr"])
+        self.win(0, 2)
+        self.assertEqual(self.state["status"], "play")
+        self.win(2, 2)
+        self.assertEqual((self.state["status"], self.state["winner"]), ("over", self.users[0].id))
+
+    def test_race_first_keeps_the_win_when_leaving(self):
+        self.launch(3, type="race", target=2, finishers=2, games=["nr"])
+        self.win(0, 2)
+        self.clients[0].post("/api/online/leave/")
+        self.poll(1)
+        self.assertEqual(self.state["status"], "play")
+        self.win(1, 2)
+        game = self.game(2)
+        self.assertEqual((game["winner"], game["ranking"][:2]), (self.users[0].id, [self.users[0].id, self.users[1].id]))
+
     def test_race_skip_needs_more_than_half(self):
         self.launch(4, type="race", games=["nr"])
         for i in (0, 1):
@@ -442,10 +481,10 @@ class VersusTests(OnlineGameCase):
         self.assertEqual(self.game()["starts_in"], 0)
         self.guess(0, self.right())
         game = self.game(1)
-        self.assertEqual((game["round"], game["starts_in"], game["time_left"]), (2, 1000, 121000))
+        self.assertEqual((game["round"], game["starts_in"], game["time_left"]), (2, 1000, 61000))
         self.wait(1, 0, 1)
         game = self.game(1)
-        self.assertEqual((game["starts_in"], game["time_left"]), (0, 120000))
+        self.assertEqual((game["starts_in"], game["time_left"]), (0, 60000))
 
     def test_battle_finding_in_time_never_costs_a_life(self):
         self.launch(3, type="battle", lives=5, games=["nr"])
@@ -538,7 +577,8 @@ class VersusTests(OnlineGameCase):
         self.join(2)                                   # spectateur, sans starter
         for n in (1, 2):
             self.act(0, "guess", round=n, competition_id=self.state["targets"]["compet"][-1])
-        self.act(0, "rematch")
+        for i in (0, 1, 2):
+            self.act(i, "ready", ready=True)
         data = self.poll(2).data
         self.assertEqual((data["on_result"], data["starts_in"]), (False, None))
         self.act(2, "starter", game="compet", id=self.comps[-2].id)

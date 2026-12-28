@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { EndlessSearch, Lives } from '../endless/EndlessUI';
 import { ENDLESS_CONFIGS, answerOf } from '../endless/configs';
 import { endlessGame } from '../../utils/endless';
-import { joinList, shortNames, useKeyboardOpen, useSecondsLeft } from '../../utils/online';
+import { joinList, placeLabel, shortNames, useKeyboardOpen, useSecondsLeft } from '../../utils/online';
 import { GridBoard, QuizBoard } from './OnlineBoard';
 import QuitButton from './QuitButton';
 import SpectatorView from './SpectatorView';
@@ -11,6 +11,7 @@ import VersusOver from './VersusOver';
 import VersusStage from './VersusStage';
 
 const WIN_MS = 2600;
+const ANSWER_MS = 2000; // réponse en grand ; le nom du jeu suivant attend qu'elle ait disparu
 
 /** Ce qui vient de se passer, en une ligne sous la bande : la partie ne s'arrête pas entre les manches. */
 function eventText(event, me, names, answerShown) {
@@ -27,6 +28,7 @@ function eventText(event, me, names, answerShown) {
   if (event.passed) parts.push('Manche passée');
   else if (event.race) {
     if (event.winner === null) parts.push('Personne n\'a trouvé');
+    else if (event.place && event.severalFinish) parts.push(`${mine(event.winner) ? 'Tu arrives' : `${names[event.winner]} arrive`} en ${placeLabel(event.place)}\u00a0!`);
     else parts.push(mine(event.winner) ? 'Tu gagnes la manche' : `${names[event.winner]} gagne la manche`);
   }
   if (event.sudden) parts.push('Mort subite !');
@@ -50,22 +52,24 @@ function StageMessage({ text, ms }) {
   );
 }
 
-/** La réponse en grand au milieu de l'écran, pour qui n'a pas trouvé (même effet que le nom du jeu, cf. drawTitle). */
+/**
+ * La réponse en grand dans la bande, pour qui n'a pas trouvé (même effet que le nom du jeu, cf. drawTitle).
+ * Pas plus bas : elle cacherait la question de la manche suivante.
+ */
 function BigAnswer({ answer }) {
   const [visible, setVisible] = useState(true);
-  // Milieu de la partie visible : au-dessus du clavier s'il est ouvert
-  const [top] = useState(() => {
-    const view = window.visualViewport;
-    return view ? view.offsetTop + view.height / 2 : window.innerHeight / 2;
-  });
   if (!visible) return null;
   const lines = answer.split(', '); // Podium : un nom par ligne
   const longest = Math.max(...lines.map((line) => line.length));
+  const rows = lines.length * (longest > 24 ? 2 : 1); // un nom long peut prendre deux lignes
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 z-50 flex -translate-y-1/2 justify-center" style={{ top }}>
+    <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ containerType: 'size' }}>
       <p
-        className="versus-answer max-w-[88vw] text-center font-title font-bold leading-tight text-white"
-        style={{ fontSize: `clamp(26px, ${(145 / longest).toFixed(1)}vw, 64px)` }}
+        className="versus-answer max-w-[90%] text-center font-title font-bold leading-[1.1] text-white"
+        style={{
+          fontSize: `min(clamp(22px, ${(145 / longest).toFixed(1)}cqw, 64px), ${(80 / rows).toFixed(1)}cqh)`,
+          animationDuration: `${ANSWER_MS}ms`,
+        }}
         onAnimationEnd={() => setVisible(false)}
       >
         {lines.map((line) => <span key={line} className="block">{line}</span>)}
@@ -194,11 +198,14 @@ export default function VersusGame({ room, act, onQuit }) {
 
   const round = over || debrief ? last : game;
   const mine = game.players.find((p) => p.user_id === me);
-  const active = Boolean(mine) && mine.out === null && !mine.left;
+  const active = Boolean(mine) && mine.out === null && !mine.left && !mine.place;
   const race = game.settings.type === 'race';
-  const event = game.event && game.event.id !== firstEvent ? { ...game.event, race } : null;
+  const event = game.event && game.event.id !== firstEvent ? { ...game.event, race, severalFinish: game.settings.finishers > 1 } : null;
   // (found absent : ancien serveur, la réponse reste dans la ligne sous la bande)
   const missed = event?.kind === 'round' && Boolean(event.answer) && event.found?.includes(me) === false;
+  let watching = 'Tu regardes la partie : tu joueras à la prochaine.';
+  if (mine?.place) watching = `Arrivé·e en ${placeLabel(mine.place)}\u00a0! Tu regardes la fin de la course.`;
+  else if (mine) watching = 'Tu es éliminé·e : tu regardes la fin de la partie.';
   const { board } = round;
   const config = ENDLESS_CONFIGS[round.game];
   const found = debrief ? Boolean(game.event?.found?.includes(me)) : Boolean(mine?.found);
@@ -220,10 +227,10 @@ export default function VersusGame({ room, act, onQuit }) {
 
   return (
     <div className="flex flex-col items-center pb-10">
-      <VersusStage game={game} shownRound={round.round} me={me} mini={keyboardOpen}>
+      <VersusStage game={game} shownRound={round.round} me={me} mini={keyboardOpen} answerMs={missed ? ANSWER_MS : 0}>
+        {missed && <BigAnswer key={`answer-${event.id}`} answer={event.answer} />}
         {event && <StageMessage key={event.id} text={eventText(event, me, shortNames(game.players), missed)} ms={over ? 4000 : 3600} />}
       </VersusStage>
-      {missed && <BigAnswer key={event.id} answer={event.answer} />}
       {board && (
         <div className="mt-7 flex w-full flex-col items-center gap-3 px-5">
           <RoundBar game={round} mine={mine} found={found} hint={canPlay && typeof board.hint === 'string' ? board.hint : ''} />
@@ -248,7 +255,7 @@ export default function VersusGame({ room, act, onQuit }) {
           {!over && active && mine.found && <p className="text-center font-title text-lg font-extrabold text-white">{mine.bonus ? 'Perfect, +1 vie\u00a0!' : 'Trouvé\u00a0!'} Les autres cherchent encore.</p>}
           {!over && !active && (
             <p className="text-center font-body text-white">
-              {mine ? 'Tu es éliminé·e : tu regardes la fin de la partie.' : 'Tu regardes la partie : tu joueras à la prochaine.'}
+              {watching}
             </p>
           )}
           {active ? (

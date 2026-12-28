@@ -75,6 +75,11 @@ export function Lives({ lives, max, lostAt }) {
 
 // ─── Recherche (même fonctionnement que dans les jeux du jour) ──────────────
 
+/** Enlève le texte déjà effacé que le clavier vient de remettre. Taper normalement commence par une seule lettre. */
+const withoutErased = (text, erased) => (
+  erased.length > 1 && text.toLowerCase().startsWith(erased.toLowerCase()) ? text.slice(erased.length).trimStart() : text
+);
+
 /**
  * `blocked` : une proposition est en cours d'envoi (ou on change de niveau).
  * Le champ reste actif pour garder le clavier ouvert sur mobile : on ignore
@@ -87,14 +92,21 @@ export function Lives({ lives, max, lostAt }) {
 export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, onFocus, resetKey, children }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
-  const [selectedIndex, setSelectedIndex] = useState(-1);
+  const [resultsFor, setResultsFor] = useState(''); // recherche à laquelle `results` répond
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const entered = useRef(null);     // Entrée appuyée avant l'arrivée des résultats de cette recherche
+  const latestPick = useRef(null);
   const inputRef = useRef(null);
   const dropdownRef = useRef(null);
   const exclude = excludeIds.join(',');
   const visible = idle || query.length < 2 ? [] : results;
+  // Texte effacé en dernier : certains claviers de téléphone gardent le mot en cours et le réécrivent
+  // à la lettre suivante (cf. withoutErased)
+  const [erased, setErased] = useState('');
   const [shownKey, setShownKey] = useState(resetKey);
   if (shownKey !== resetKey) {
     setShownKey(resetKey);
+    if (query) setErased(query);
     setQuery('');
     setResults([]);
   }
@@ -104,7 +116,14 @@ export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, 
     const controller = new AbortController();
     fetch(source.url(encodeURIComponent(query), exclude), { signal: controller.signal })
       .then((r) => r.json())
-      .then((data) => { setResults(data); setSelectedIndex(-1); })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setResults(data);
+        setResultsFor(query);
+        setSelectedIndex(0);
+        if (entered.current === query && data.length) latestPick.current(data[0]);
+        entered.current = null;
+      })
       .catch((err) => { if (err.name !== 'AbortError') console.error(err); });
     return () => controller.abort();
   }, [query, exclude, source]);
@@ -120,10 +139,12 @@ export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, 
 
   const pick = (item) => {
     if (blocked) return;
+    setErased(query);
     setQuery('');
     setResults([]);
     onPick(item);
   };
+  useEffect(() => { latestPick.current = pick; });
 
   return (
     <div className="w-full md:w-1/2 relative" ref={dropdownRef}>
@@ -131,7 +152,17 @@ export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, 
       <input
         ref={inputRef}
         value={idle ? '' : query}
-        onChange={(e) => { if (!idle) setQuery(e.target.value); }}
+        onChange={(e) => {
+          const text = e.target.value;
+          entered.current = null;
+          if (idle) {
+            setErased(text);
+            return;
+          }
+          const kept = withoutErased(text, erased);
+          if (kept === text) setErased('');
+          setQuery(kept);
+        }}
         placeholder={idle || source.placeholder}
         autoComplete="off"
         spellCheck={false}
@@ -143,10 +174,13 @@ export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, 
             setSelectedIndex((i) => Math.min(i + 1, visible.length - 1));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setSelectedIndex((i) => Math.max(i - 1, -1));
-          } else if (e.key === 'Enter' && selectedIndex >= 0) {
+            setSelectedIndex((i) => Math.max(i - 1, 0));
+          } else if (e.key === 'Enter') {
+            // Valide le nom surligné : le premier, sauf si on en a choisi un autre
             e.preventDefault();
-            pick(visible[selectedIndex]);
+            if (idle || query.length < 2) return;
+            if (resultsFor !== query) entered.current = query;
+            else if (visible[selectedIndex]) pick(visible[selectedIndex]);
           }
         }}
         className={`w-full pl-9 pr-4 py-3 ${idle ? 'bg-white/70' : 'bg-white'} border-2 border-black rounded-xl font-body text-sm text-black placeholder:text-black/30 outline-none focus:border-cubdle-yellow transition-colors`}

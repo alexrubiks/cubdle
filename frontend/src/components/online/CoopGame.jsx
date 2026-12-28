@@ -106,6 +106,7 @@ export default function CoopGame({ room, act, onQuit }) {
             source={starter ? { ...config.search, placeholder: 'Propose un starter' } : config.search}
             excludeIds={run.exclude_ids ?? []}
             blocked={Boolean(stage)}
+            resetKey={run.level}
             onPick={propose}
             onFocus={onFocus}
           />

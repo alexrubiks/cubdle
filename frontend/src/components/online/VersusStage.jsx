@@ -1,13 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { usePreference } from '../../utils/preferences';
 import { endlessGame } from '../../utils/endless';
-import { shortNames } from '../../utils/online';
+import { placeLabel, shortNames } from '../../utils/online';
 import { drawCrash, drawCube, drawFlame, drawSky, drawTitle, makeSky } from './stageDrawing';
 
 const FONT = '"Plus Jakarta Sans", sans-serif';
 const BIG = 700;        // largeur (px) à partir de laquelle on affiche les noms complets
 const CRASH_MS = 1500;
 const HIT_MS = 420;
+
+/** Vitesse du décor à la manche N : elle monte à chaque manche, jusqu'au double de la première. */
+const paceOf = (round) => Math.min(4, 2 + 0.2 * (round - 1));
 
 /** Se rapproche de `target` à la même vitesse quel que soit le nombre d'images par seconde. */
 const ease = (value, target, ms, dt) => target + (value - target) * Math.exp(-dt / ms);
@@ -48,7 +51,7 @@ function drawBattle(c, s, { W, H, t, dt, still }) {
   const lane = (H - 2 * margin) / lanesLeft;
   const zoom = 1 + 0.5 * (1 - lanesLeft / order.length);
 
-  scene.speed = ease(scene.speed, out ? 0.8 : mine.found ? 2.2 : 1.25, 300, dt);
+  scene.speed = ease(scene.speed, (out ? 0.8 : mine.found ? 2.2 : 1.25) * paceOf(s.shownRound), 300, dt);
   if (!still) scene.offset += dt * scene.speed * 0.12;
   drawSky(c, scene.sky, s.decor, W, H, scene.offset);
 
@@ -189,15 +192,26 @@ function drawRace(c, s, { W, H, t, dt }) {
     if (p.wins - a.wins > 0.03) drawFlame(c, x, y, z, t, 1, id);
     if (locked) drawFlame(c, x, y, z, t, 0.1, id, true);
     drawCube(c, p.avatar, x + shake, y, z, { alpha: p.left ? 0.3 : locked ? 0.6 : 1 });
+    // Plusieurs arrivées : la place de chacun, à gauche de son cube
+    if (p.place && game.settings.finishers > 1) {
+      c.textAlign = 'right';
+      c.lineWidth = 3;
+      c.strokeStyle = '#000a';
+      c.fillStyle = '#F2D24D';
+      c.strokeText(placeLabel(p.place), x - z / 2 - 6, y);
+      c.fillText(placeLabel(p.place), x - z / 2 - 6, y);
+      c.textAlign = 'left';
+    }
   });
 }
 
 /**
  * Bande animée en haut du Versus. `mini` : plus basse pendant la saisie sur téléphone, avec toujours tous les joueurs.
  * `shownRound` : manche affichée (en retard sur `game` pendant le débrief), son titre s'affiche quand elle change.
+ * `answerMs` : durée de la réponse affichée par-dessus (0 : aucune), le titre vient après.
  * `game` : dernier état reçu ; tout le reste (positions, secousses, crash) est calculé image par image.
  */
-export default function VersusStage({ game, shownRound, me, mini, children }) {
+export default function VersusStage({ game, shownRound, me, mini, answerMs, children }) {
   const canvas = useRef(null);
   const [decor] = usePreference('versusDecor');
   const battle = game.settings.type === 'battle';
@@ -214,17 +228,19 @@ export default function VersusStage({ game, shownRound, me, mini, children }) {
       if (!old && p.out !== null) Object.assign(a, { crashAt: -1e9, open: 0 }); // page rechargée : déjà éliminé
       if (old && (p.lives < old.lives || (p.errors > old.errors && game.round === before.game.round))) a.hitAt = now;
     });
+    const newEvent = before && game.event?.id !== before.game.event?.id;
+    const answerUntil = newEvent ? now + answerMs : before?.answerUntil ?? 0;
     const round = game.game && shownRound !== before?.shownRound;
     scene.current = {
-      game, shownRound, me, decor, anim,
+      game, shownRound, me, decor, anim, answerUntil,
       order: before?.order ?? lanes(game.players, me),
       short: shortNames(game.players),
       title: round ? endlessGame(game.game).label : before?.title,
-      titleAt: round ? now : before?.titleAt ?? now,
+      titleAt: round ? Math.max(now, answerUntil) : before?.titleAt ?? now,
       scene: before?.scene ?? { sky: makeSky(), speed: 1, offset: 0, center: null, overAt: 0 },
     };
     if (game.winner && !scene.current.scene.overAt) scene.current.scene.overAt = now;
-  }, [game, shownRound, me, decor]);
+  }, [game, shownRound, me, decor, answerMs]);
 
   useEffect(() => {
     const el = canvas.current;

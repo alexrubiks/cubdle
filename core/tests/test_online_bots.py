@@ -55,7 +55,7 @@ class BotVersusTests(BotCase):
                 self.launch(1, type=kind, games=["nr", "podium"], lives=3)
                 data = self.play(lambda d: d["on_result"])
                 self.assertLess(data["game"]["winner"], 0)
-                self.act(0, "rematch")
+                self.act(0, "ready", ready=True)
                 self.wait(3.1, 0)
                 self.assertTrue(self.poll(0).data["playing"])
                 self.clients[0].post("/api/online/leave/")

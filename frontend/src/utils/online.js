@@ -50,9 +50,12 @@ export const CHOICES = {
   lives: range(3, 10),
   chrono: range(5, 30, 5),
   target: range(2, 10),
+  finishers: range(1, 9),
   hints: [false, true],
   bots: ['easy', 'normal', 'hard', 'extreme'],  // mode test (cf. core/online_bots.py)
 };
+/** « 1re place », « 2e place »… */
+export const placeLabel = (place) => `${place}${place === 1 ? 're' : 'e'} place`;
 export const TYPE_LABELS = { race: 'Course', battle: 'Battle Royale' };
 export const BOT_LABELS = { easy: 'Nuls', normal: 'Moyens', hard: 'Forts', extreme: 'Monstrueux' };
 export const DIFFICULTY_LABELS = { easy: 'Facile', normal: 'Normal', hard: 'Difficile', extreme: 'Extrême' };

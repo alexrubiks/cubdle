@@ -1,8 +1,9 @@
 """
 Jeu en ligne — Versus : tout le monde cherche la même réponse, chacun de son côté.
 
-- Course : le premier à trouver gagne la manche ; victoire à `target` manches. On peut passer la
-  manche quand plus de la moitié le demande.
+- Course : le premier à trouver gagne la manche ; on arrive à `target` manches, et le premier arrivé
+  gagne. La partie continue jusqu'à `finishers` arrivés, ou s'il ne reste qu'un joueur en piste ; ceux
+  qui sont arrivés regardent. On peut passer la manche quand plus de la moitié le demande.
 - Battle Royale : le premier à trouver lance le chrono ; un Perfect (trouver sans erreur, même en
   dernier) regagne une vie, sauf en duel ; ceux qui ne trouvent pas
   à temps perdent 2 vies (1 en duel). Trouver à temps ne coûte jamais de vie. Le chrono raccourcit à chaque
@@ -21,7 +22,7 @@ from core.models import NationalRecord, TeamRun
 from core.online_base import GRID_GAMES, OnlineError, majority, pick, play
 from core.profiles import cube_of
 
-ROUND_MS = 120_000
+ROUND_MS = 60_000
 DEBRIEF_MS = 1_000        # entre deux manches : au moins une demi-seconde à l'écran, vu la synchro toutes les 0,5 s
 GRACE_MS = 500            # tolérance pour les réponses envoyées sur le fil
 LOCK_FIRST_MS = 2_000     # blocage après la 1re erreur de la manche…
@@ -131,6 +132,7 @@ def start(room, members, now):
                 "lives": room.settings["lives"] if battle else 0,
                 "out": None,    # manche où il a été éliminé
                 "left": False,
+                "place": None,  # Course : place à l'arrivée
             }
             for m in members
         ],
@@ -159,7 +161,12 @@ def is_battle(state):
 
 def active(state):
     """Joueurs encore en course."""
-    return [p for p in state["players"] if not p["left"] and p["out"] is None]
+    return [p for p in state["players"] if not p["left"] and p["out"] is None and not p.get("place")]
+
+
+def finished(state):
+    """Course : joueurs arrivés."""
+    return [p for p in state["players"] if p.get("place")]
 
 
 def _event(state, kind, **extra):
@@ -180,7 +187,8 @@ def _finish(state, winner, room):
 def _end_round(state, room, now, passed=False):
     summary = {"answer": _answer(state), "round": state["round"], "winner": state["first"], "passed": passed,
                "gone": [], "sudden": False, "found": [p["id"] for p in state["players"] if p["found"]],
-               "bonus": [p["id"] for p in state["players"] if p.get("bonus")]}
+               "bonus": [p["id"] for p in state["players"] if p.get("bonus")],
+               "place": next((p.get("place") for p in state["players"] if p["id"] == state["first"]), None)}
     players = active(state)
     if is_battle(state) and len(players) > 1:
         loss = DUEL_MISS_LIVES if len(players) == 2 else MISS_LIVES
@@ -198,18 +206,24 @@ def _end_round(state, room, now, passed=False):
             summary["gone"] = [p["id"] for p in dead]
 
     _event(state, "round", **summary)
-    winner = _winner(state)
-    if winner or not active(state) or not _next_round(state, now, DEBRIEF_MS):
-        _finish(state, winner, room)
+    if _is_over(state) or not _next_round(state, now, DEBRIEF_MS):
+        _finish(state, _winner(state), room)
+
+
+def _is_over(state):
+    alone = len(active(state)) == 1 and len(state["players"]) > 1
+    if alone or not active(state):
+        return True
+    return not is_battle(state) and len(finished(state)) >= state["settings"].get("finishers", 1)
 
 
 def _winner(state):
+    first = next((p for p in finished(state) if p["place"] == 1), None)
+    if first:
+        return first
     players = active(state)
-    if len(players) == 1 and len(state["players"]) > 1:
-        return players[0]  # le dernier en vie, ou les autres sont partis
-    if is_battle(state):
-        return None
-    return next((p for p in players if p["wins"] >= state["settings"]["target"]), None)
+    # Le dernier en vie, ou les autres sont partis
+    return players[0] if len(players) == 1 and len(state["players"]) > 1 else None
 
 
 def _skip_votes(state, present):
@@ -317,6 +331,8 @@ def _found(state, player, room, now):
     if not is_battle(state):
         state["first"] = player["id"]
         player["wins"] += 1
+        if player["wins"] >= state["settings"]["target"]:
+            player["place"] = len(finished(state)) + 1
         _end_round(state, room, now)
         return
 
@@ -364,7 +380,7 @@ def ranking(state):
             return (p["id"] != state["winner"], p["left"], p["out"] is not None, -(p["out"] or 0), -p["lives"])
     else:
         def rank(p):
-            return (p["id"] != state["winner"], p["left"], -p["wins"])
+            return (p.get("place") or len(state["players"]) + 1, p["id"] != state["winner"], p["left"], -p["wins"])
     return [p["id"] for p in sorted(state["players"], key=rank)]
 
 
@@ -406,7 +422,7 @@ def serialize(room, user, present, now):
         "players": [
             {
                 "user_id": p["id"], "pseudo": p["pseudo"], "avatar": p["avatar"], "wins": p["wins"], "lives": p["lives"], "found": p["found"], "bonus": p.get("bonus", False),
-                "errors": p["errors"], "out": p["out"], "left": p["left"],
+                "errors": p["errors"], "out": p["out"], "left": p["left"], "place": p.get("place"),
                 "blocked_ms": max(0, p["blocked_until"] - ms),
             }
             for p in state["players"]
@@ -414,7 +430,7 @@ def serialize(room, user, present, now):
     }
     if state["status"] != "play":
         return {**data, "ranking": ranking(state)}
-    if me is None or me["out"] is not None or me["left"]:  # spectateur : il voit les essais de chacun
+    if me not in active(state):  # spectateur : il voit les essais de chacun
         for shown, player in zip(data["players"], state["players"]):
             shown["tries"] = player.get("tries", [])
     votes, need = _skip_votes(state, present)

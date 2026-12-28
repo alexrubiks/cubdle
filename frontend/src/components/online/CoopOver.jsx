@@ -69,7 +69,7 @@ export default function CoopOver({ room, act, onQuit, run, config, children }) {
         <button type="button" onClick={() => setShowBoard(true)} className={`${BIG_BUTTON} !text-[15px] bg-cubdle-yellow`}>
           <Trophy size={18} strokeWidth={2.5} /> Classement
         </button>
-        <ResultActions room={room} act={act} onQuit={onQuit} again="Rejouer" back="Salon" />
+        <ResultActions room={room} act={act} onQuit={onQuit} back="Salon" />
       </section>
       <div className="w-full max-w-sm md:w-3/4 md:max-w-[90.625rem]">{children}</div>
       {showBoard && <LeaderboardModal initialGame="infini" initialEndless={run.game} initialTeams onClose={() => setShowBoard(false)} />}

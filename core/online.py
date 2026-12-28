@@ -41,13 +41,14 @@ VERSUS_CHOICES = {
     "lives": tuple(range(3, 11)),
     "chrono": (5, 10, 15, 20, 25, 30),
     "target": tuple(range(2, 11)),
+    "finishers": tuple(range(1, 10)),  # Course : nombre de joueurs à l'arrivée avant la fin
     "hints": (True, False),
 }
 DEFAULTS = {
     OnlineRoom.MODE_COOP: {"game": "cubeur"},
     OnlineRoom.MODE_VERSUS: {
         "type": "race", "games": list(GAMES), "difficulty": "normal",
-        "lives": 5, "chrono": 20, "target": 3, "hints": True,
+        "lives": 5, "chrono": 20, "target": 3, "finishers": 1, "hints": True,
     },
 }
 
@@ -321,8 +322,12 @@ def _lobby_only(room):
 
 
 def _set_ready(room, member, data):
+    """Dans le salon : « prêt ». Sur l'écran de fin : vote pour rejouer. On part quand tout le monde l'est."""
     ready = bool(data.get("ready"))
     if ready and starters_missing(room, member):
+        if room.on_result:  # arrivé en cours de partie, sans starter : il le choisit dans le salon
+            room.on_result = False
+            return
         raise OnlineError("Choisis tes starters pour te mettre prêt.")
     member.ready = ready
     member.save(update_fields=["ready"])
@@ -359,23 +364,11 @@ def _set_settings(room, member, data):
     _unready(room)  # personne ne démarre avec des réglages qu'il n'a pas vus
 
 
-def _rematch(room, member, data):
-    """Écran de fin : le créateur relance une partie, tous les joueurs connectés sont prêts d'office."""
-    _host_only(room, member)
-    members = _members(room)
-    present = [m for m in members if is_connected(m, timezone.now())]
-    if len(present) < MIN_PLAYERS:
-        raise OnlineError(f"Il faut être au moins {MIN_PLAYERS} pour jouer.")
-    ready = [m.pk for m in present if not starters_missing(room, m)]
-    room.members.filter(pk__in=ready).update(ready=True)
-    if len(ready) < len(present):  # arrivé en cours de partie, sans starter : il le choisit dans le salon
-        room.on_result = False
-
-
 def _back_to_lobby(room, member, data):
     """Écran de fin : le créateur ramène tout le monde au salon."""
     _host_only(room, member)
     room.on_result = False
+    _unready(room)
 
 
 def _kick(room, member, data):
@@ -402,7 +395,7 @@ def _set_team_name(room, member, data):
 
 ACTIONS = {
     "ready": _set_ready, "starter": _set_starter, "settings": _set_settings, "kick": _kick,
-    "team": _set_team_name, "rematch": _rematch, "lobby": _back_to_lobby,
+    "team": _set_team_name, "lobby": _back_to_lobby,
 }
 GAME_ACTIONS = {OnlineRoom.MODE_COOP: ("propose", "vote"), OnlineRoom.MODE_VERSUS: ("guess", "skip")}
 

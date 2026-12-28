@@ -419,7 +419,7 @@ class OnlineRoom(models.Model):
     host = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
     version = models.PositiveIntegerField(default=1)
     playing = models.BooleanField(default=False)  # une partie est en cours
-    on_result = models.BooleanField(default=False)  # écran de fin affiché, jusqu'au choix du créateur
+    on_result = models.BooleanField(default=False)  # écran de fin affiché, jusqu'à la partie suivante ou au retour au salon
     versus = models.JSONField(null=True, blank=True)  # partie de Versus, en cours ou dernière (cf. core/online_versus.py)
     # Tout le monde est prêt : la partie démarre à ce moment-là
     starts_at = models.DateTimeField(null=True, blank=True)

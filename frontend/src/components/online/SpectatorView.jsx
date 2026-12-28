@@ -3,7 +3,7 @@ import PlayerCube from '../profile/PlayerCube';
 
 /** Pour qui regarde un Versus : les essais de chacun dans la manche en cours, le dernier en premier. */
 export default function SpectatorView({ players }) {
-  const playing = players.filter((p) => p.out === null && !p.left);
+  const playing = players.filter((p) => p.out === null && !p.left && !p.place);
   return (
     <ul className="m-0 grid w-full max-w-md list-none gap-2.5 p-0 md:max-w-4xl md:grid-cols-2" aria-label="Essais des joueurs">
       {playing.map((p) => (

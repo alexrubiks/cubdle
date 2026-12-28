@@ -21,8 +21,12 @@ const RULES = {
   ],
 };
 
+const FINISH_RULE = (finishers) => [
+  'bg-cubdle-yellow', finishers, `La course s'arrête à ${finishers} joueurs arrivés, ou quand il n'en reste qu'un en piste`,
+];
+
 /** Comment la partie va se passer, sous les réglages. */
-function Rules({ mode, type }) {
+function Rules({ mode, type, finishers }) {
   if (mode === 'coop') {
     return (
       <p className="font-body text-sm leading-snug">
@@ -32,7 +36,7 @@ function Rules({ mode, type }) {
   }
   return (
     <div className="flex flex-col gap-2 border-t border-black/10 pt-4">
-      {RULES[type].map(([color, content, text]) => (
+      {[...RULES[type], ...(type === 'race' && finishers > 1 ? [FINISH_RULE(finishers)] : [])].map(([color, content, text]) => (
         <div key={text} className="flex items-center gap-3">
           <span className={`flex h-10 w-[52px] shrink-0 items-center justify-center gap-0.5 rounded-[10px] border-[3px] border-black font-title text-base font-extrabold ${color}`}>
             {content}
@@ -107,6 +111,7 @@ function VersusSettings({ settings, onChange }) {
         {battle && row('lives', 'Vies', settings.lives)}
         {battle && row('chrono', 'Chrono après une bonne réponse', `${settings.chrono} s`)}
         {!battle && row('target', 'Manches à gagner', settings.target)}
+        {!battle && row('finishers', 'Joueurs à l\'arrivée', settings.finishers)}
         {row('hints', 'Indices', settings.hints ? 'Oui' : 'Non')}
       </div>
       <div className="flex flex-col gap-2">
@@ -143,6 +148,7 @@ function SettingsSummary({ mode, settings, hostName }) {
     [settings.games.length > 1 ? 'Jeux' : 'Jeu', joinList(settings.games.map(gameLabel))],
     ['Difficulté', DIFFICULTY_LABELS[settings.difficulty]],
     ...(battle ? [['Vies', settings.lives], ['Chrono', `${settings.chrono} s après une bonne réponse`]] : []),
+    ...(!battle && settings.finishers > 1 ? [['Arrivée', `Jusqu'à ${settings.finishers} joueurs arrivés`]] : []),
     ['Indices', settings.hints ? 'Oui' : 'Non'],
   ];
   return (
@@ -161,7 +167,8 @@ function SettingsSummary({ mode, settings, hostName }) {
 }
 
 export default function RoomSettings({ room, onChange }) {
-  const { mode, settings } = room;
+  const { mode } = room;
+  const settings = { finishers: 1, ...room.settings }; // salon créé avant ce réglage
   const Editor = mode === 'coop' ? CoopSettings : VersusSettings;
   const bots = settings.bots ?? 'normal';
   return (
@@ -172,7 +179,7 @@ export default function RoomSettings({ room, onChange }) {
       {room.is_host
         ? <Editor settings={settings} onChange={onChange} />
         : <SettingsSummary mode={mode} settings={settings} hostName={room.players.find((p) => p.is_host)?.pseudo ?? '…'} />}
-      <Rules mode={mode} type={settings.type} />
+      <Rules mode={mode} type={settings.type} finishers={settings.finishers} />
     </section>
   );
 }

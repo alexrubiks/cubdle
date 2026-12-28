@@ -6,6 +6,7 @@ import ResultActions from './ResultActions';
 import { CARD, OnlineHeader } from './OnlineUI';
 
 function detail(player, battle) {
+  if (player.place) return `🏁 ${plural(player.wins, 'manche')}`;
   if (player.left) return 'parti';
   if (!battle) return plural(player.wins, 'manche');
   return player.out === null ? 'en vie' : `manche ${player.out}`;
@@ -39,7 +40,7 @@ export default function VersusOver({ room, act, me, onQuit }) {
             </li>
           ))}
         </ol>
-        <ResultActions room={room} act={act} onQuit={onQuit} again="Revanche" back="Changer les réglages" />
+        <ResultActions room={room} act={act} onQuit={onQuit} back="Changer les réglages" />
       </section>
     </div>
   );
