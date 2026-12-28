@@ -42,7 +42,7 @@ export default function GuessNR() {
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
 
-  const [nr, setNr] = useState(null);
+  const [nr, setNr] = useState(undefined); // undefined : pas encore chargé, null : aucun NR ce jour-là
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [selectedIndex, setSelectedIndex] = useState(-1);
