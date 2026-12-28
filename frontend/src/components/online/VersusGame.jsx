@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { EndlessSearch, Lives } from '../endless/EndlessUI';
 import { ENDLESS_CONFIGS, answerOf } from '../endless/configs';
 import { endlessGame } from '../../utils/endless';
@@ -71,6 +72,24 @@ function LockBar({ until, duration }) {
   );
 }
 
+/** Réponse choisie pendant le blocage : elle partira toute seule. En choisir une autre la remplace. */
+function QueuedAnswer({ name, onCancel }) {
+  return (
+    <div role="status" className="flex max-w-full items-center gap-1 rounded-xl border-2 border-black bg-cubdle-yellow pl-3 font-body text-[13px]">
+      <span className="min-w-0 truncate py-1.5"><b>{name}</b> part à la fin du blocage</span>
+      <button
+        type="button"
+        aria-label={`Annuler ${name}`}
+        onMouseDown={(e) => e.preventDefault()} // le clavier reste ouvert
+        onClick={onCancel}
+        className="flex h-9 w-9 shrink-0 items-center justify-center"
+      >
+        <X size={17} strokeWidth={4} />
+      </button>
+    </div>
+  );
+}
+
 function RoundBar({ game, mine, hint }) {
   const seconds = useSecondsLeft(game.endsAt) ?? 0;
   const battle = game.settings.type === 'battle';
@@ -117,6 +136,19 @@ export default function VersusGame({ room, act, onQuit }) {
     return () => document.body.classList.remove('versus-playing');
   }, [done]);
 
+  // Réponse choisie pendant un blocage : { round, name, answer }, envoyée dès qu'il se termine
+  const [queued, setQueued] = useState(null);
+  const waiting = !over && queued?.round === game.round ? queued : null;
+  const blockedUntil = game.players.find((p) => p.user_id === me)?.blockedUntil ?? 0;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => {
+      setQueued(null);
+      act('guess', { round: waiting.round, ...waiting.answer });
+    }, Math.max(100, blockedUntil - performance.now()));
+    return () => clearTimeout(timer);
+  }, [waiting, blockedUntil, act]);
+
   if (over && done) return <VersusOver room={room} act={act} me={me} onQuit={onQuit} />;
 
   const round = over ? last : game;
@@ -129,8 +161,15 @@ export default function VersusGame({ room, act, onQuit }) {
   const canPlay = active && !mine.found && !over;
 
   const guess = (item) => {
-    if (mine.blockedUntil > performance.now()) return;
-    act('guess', { round: game.round, ...answerOf(config, item) });
+    const next = { round: game.round, name: config.search.name(item), answer: answerOf(config, item) };
+    if (blockedUntil > performance.now()) {
+      setQueued(next);
+      return;
+    }
+    setQueued(null);
+    act('guess', { round: next.round, ...next.answer })
+      // Deux réponses coup sur coup : le blocage de la 1re n'était pas encore arrivé ici
+      .then((result) => { if (result === 'blocked') setQueued(next); });
   };
   // Téléphone : la bande, la question et le champ restent visibles au-dessus du clavier
   const phone = () => window.matchMedia('(pointer: coarse), (max-width: 700px)').matches;
@@ -158,6 +197,7 @@ export default function VersusGame({ room, act, onQuit }) {
               </EndlessSearch>
             </div>
           )}
+          {canPlay && waiting && <QueuedAnswer name={waiting.name} onCancel={() => setQueued(null)} />}
           {!over && active && mine.found && <p className="text-center font-title text-lg font-extrabold text-white">Trouvé ! Les autres cherchent encore.</p>}
           {!over && !active && (
             <p className="text-center font-body text-white">
