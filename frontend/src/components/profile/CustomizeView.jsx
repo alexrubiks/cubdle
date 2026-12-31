@@ -13,7 +13,7 @@ const TABS = [{ value: 'cube', label: 'Cube' }, { value: 'banner', label: 'Banni
 export default function CustomizeView({ profile, isCreator, onBack, onSaved }) {
   const [cube, setCube] = useState(profile.avatar);
   const [banner, setBanner] = useState(profile.banner);
-  const [picked, setPicked] = useState(profile.badges.map((b) => b.key));
+  const [picked, setPicked] = useState((profile.shown_badges ?? profile.badges).map((b) => b.key));
   const [tab, setTab] = useState('cube');
   const [brush, setBrush] = useState('rouge');
   const [decree, setDecree] = useState(false);
@@ -58,9 +58,9 @@ export default function CustomizeView({ profile, isCreator, onBack, onSaved }) {
       </Banner>
       <div className="relative -mt-[6.75rem] flex flex-col items-center px-4 pb-4">
         <PlayerCube cube={cube} size="11.75rem" onPaint={paint} />
-        <div className="mt-3 flex min-h-8 max-w-full items-center gap-1.5">
-          <PlayerBadges badges={badges} className="h-7 w-7" interactive={false} />
-          <span className="min-w-0 break-words font-title text-2xl font-extrabold leading-tight">{profile.pseudo}</span>
+        <span className="mt-3 max-w-full break-words text-center font-title text-2xl font-extrabold leading-tight">{profile.pseudo}</span>
+        <div className="mt-1.5 flex min-h-10 items-center">
+          <PlayerBadges badges={badges} className="h-10 w-10" interactive={false} />
         </div>
       </div>
 
@@ -135,13 +135,13 @@ export default function CustomizeView({ profile, isCreator, onBack, onSaved }) {
             </div>
             <p className="mt-3 font-body text-[0.8125rem] leading-snug" aria-live="polite">
               {full
-                ? <b>Deux badges au maximum : retire-en un pour en choisir un autre.</b>
-                : 'Deux badges au maximum, dans l\'ordre où tu les choisis.'}
-              {' '}Si tu portes la couronne de la semaine, seul le badge 1 est affiché, juste après elle.
+                ? <b>Trois badges au maximum : retire-en un pour en choisir un autre.</b>
+                : 'Trois badges au maximum, dans l\'ordre où tu les choisis.'}
+              {' '}Le badge 1 est aussi affiché devant ton pseudo dans les classements ; si tu portes la couronne de la semaine, elle prend sa place.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-body text-[0.8125rem]">
-              Avec la couronne :
-              <PlayerBadges badges={badges} crowned className="h-6 w-6" interactive={false} />
+              Dans les classements :
+              <PlayerBadges badges={badges.slice(0, 1)} crowned={profile.crowned} className="h-6 w-6" interactive={false} />
               <b className="text-[0.9375rem]">{profile.pseudo}</b>
             </div>
           </>

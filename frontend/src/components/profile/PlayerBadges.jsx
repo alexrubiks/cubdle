@@ -67,11 +67,11 @@ function TapBadge({ badge, className }) {
 }
 
 /**
- * Badges devant un pseudo : les deux choisis par le joueur (`badges`, donnés par le serveur).
- * Avec la couronne de la semaine : la couronne, puis le premier badge seulement.
+ * Badges d'un joueur (`badges`, donnés par le serveur) : un seul devant un pseudo, trois dans le profil.
+ * Avec la couronne de la semaine : la couronne à la place du badge.
  */
 export default function PlayerBadges({ badges = [], crowned = false, className, interactive = true }) {
-  const shown = crowned ? [CROWN, ...badges.slice(0, 1)] : badges;
+  const shown = crowned ? [CROWN] : badges;
   if (shown.length === 0) return null;
   const Badge = interactive ? TapBadge : BadgeIcon;
   return (

@@ -38,7 +38,7 @@ export const PATTERNS = [
   { key: 'uni', name: 'Uni' },
 ];
 
-export const MAX_DISPLAYED_BADGES = 2;
+export const MAX_DISPLAYED_BADGES = 3;
 
 /** Nom court d'un badge, sous son icône. */
 export function shortLabelOf(badge) {

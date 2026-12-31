@@ -47,7 +47,7 @@ from .dates import (
 from .leaderboards import GAME_SORT_ORDER, crowned_user_ids, effective_score, game_points, general_leaderboard, streak_for_user
 from .reconcile import reconcile_done
 from . import badges
-from .profiles import cube_of, displayed_badges, player_card
+from .profiles import cube_of, name_badges, player_card
 from .score_repair import ensure_scores, score_timing
 from .progress import (
     client_skipped,
@@ -1038,7 +1038,7 @@ def location_guesses(request):
     guesses = [
         {
             "pseudo": p.user.pseudo,
-            "badges": displayed_badges(p.user),
+            "badges": name_badges(p.user),
             "latitude": p.location_guess["latitude"],
             "longitude": p.location_guess["longitude"],
         }

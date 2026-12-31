@@ -9,7 +9,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from core.leaderboards import GAME_SORT_ORDER
 from core.models import EndlessRun, Game, Score, User
 from core.profiles import (
-    COLORS, ROYAL_CUBE, ROYAL_ERROR, STARTER_DUOS, compute_victories, default_cube, displayed_badges, is_royal,
+    COLORS, ROYAL_CUBE, ROYAL_ERROR, STARTER_DUOS, compute_victories, default_cube, displayed_badges, is_royal, name_badges,
 )
 from core.tests.test_dates import at_paris
 
@@ -105,7 +105,8 @@ class ProfileTests(TestCase):
 
     def test_displayed_badges(self):
         keys = lambda: [b["key"] for b in displayed_badges(self.alice)]
-        self.assertEqual(keys(), ["supporter", "nr"])  # sans choix : soutien, puis le meilleur palier
+        # sans choix : soutien, puis les modes infinis du meilleur palier au moins bon
+        self.assertEqual(keys(), ["supporter", "nr", "cubeur"])
         self.assertEqual(self.patch(self.alice, {"shown_badges": ["cubeur", "supporter"]}).status_code, 200)
         self.alice.refresh_from_db()
         self.assertEqual(keys(), ["cubeur", "supporter"])
@@ -116,11 +117,20 @@ class ProfileTests(TestCase):
 
     def test_creator_badge_comes_first(self):
         self.alice.is_creator = True
-        self.assertEqual([b["key"] for b in displayed_badges(self.alice)], ["creator", "supporter"])
+        self.assertEqual([b["key"] for b in displayed_badges(self.alice)][:2], ["creator", "supporter"])
         self.assertEqual(self.patch(self.bob, {"shown_badges": ["creator"]}).status_code, 400)
 
-    def test_two_badges_at_most(self):
-        for shown in (["cubeur", "nr", "supporter"], ["nr", "nr"]):
+    def test_only_the_first_badge_goes_with_the_name(self):
+        self.assertEqual([b["key"] for b in name_badges(self.alice)], ["supporter"])
+        profile = self.patch(self.alice, {"shown_badges": ["nr", "cubeur", "supporter"]}).json()
+        self.assertEqual([b["key"] for b in profile["badges"]], ["nr"])
+        self.assertEqual([b["key"] for b in profile["shown_badges"]], ["nr", "cubeur", "supporter"])
+        self.assertEqual([b["key"] for b in self.patch(self.alice, {"shown_badges": []}).json()["badges"]], [])
+
+    def test_three_badges_at_most(self):
+        User.objects.filter(pk=self.alice.pk).update(is_creator=True)
+        self.alice.refresh_from_db()
+        for shown in (["creator", "cubeur", "nr", "supporter"], ["nr", "nr"]):
             self.assertEqual(self.patch(self.alice, {"shown_badges": shown}).status_code, 400)
 
     # --- statistiques --------------------------------------------------------
@@ -187,4 +197,4 @@ class ProfileTests(TestCase):
             )
         for row in rows:
             self.assertEqual(row["user_id"], self.alice.id)
-            self.assertEqual([b["key"] for b in row["badges"]], ["supporter", "nr"])
+            self.assertEqual([b["key"] for b in row["badges"]], ["supporter"])

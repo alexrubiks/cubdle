@@ -44,20 +44,23 @@ export default function ProfileView({ profile, onClose, onCustomize, onSettings 
         <IconButton icon={X} label="Fermer" onClick={onClose} className="absolute right-2.5 top-2.5 z-10" />
       </Banner>
 
-      <div className="relative -mt-[4.6rem] flex flex-col items-center px-4 pb-4 md:-mt-12 md:flex-row md:items-end md:gap-5 md:px-7">
+      <div className="relative -mt-[4.6rem] flex flex-col items-center px-4 pb-4 md:-mt-12 md:flex-row md:items-start md:gap-5 md:px-7">
         <PlayerCube cube={profile.avatar} size="7.5rem" className="md:scale-110 md:origin-bottom-left md:mr-3" />
-        <div className="mt-3 flex min-w-0 max-w-full flex-1 flex-col items-center md:items-start">
+        <div className="mt-3 flex min-w-0 max-w-full flex-1 flex-col items-center md:mt-14 md:items-start">
           <div className="flex max-w-full items-center gap-1.5">
-            <PlayerBadges badges={profile.badges} crowned={profile.crowned} className="h-7 w-7" />
+            {profile.crowned && <PlayerBadges crowned className="h-7 w-7" />}
             <h2 className="min-w-0 break-words font-title text-[1.625rem] font-extrabold leading-tight">{profile.pseudo}</h2>
           </div>
+          {profile.shown_badges?.length > 0 && (
+            <div className="my-1.5 flex"><PlayerBadges badges={profile.shown_badges} className="h-10 w-10" /></div>
+          )}
           {profile.since && <p className="mt-0.5 font-body text-sm">Joue depuis le {formatDateFr(profile.since, { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ')}</p>}
         </div>
         {profile.is_me && (
           <button
             type="button"
             onClick={onCustomize}
-            className="mt-3.5 flex h-11 items-center gap-2 rounded-xl border-[3px] border-black bg-cubdle-yellow px-4 font-title text-sm font-extrabold transition-transform hover:scale-105"
+            className="mt-3.5 flex h-11 items-center md:self-end gap-2 rounded-xl border-[3px] border-black bg-cubdle-yellow px-4 font-title text-sm font-extrabold transition-transform hover:scale-105"
           >
             <Pencil size={17} strokeWidth={2.5} /> Personnaliser
           </button>

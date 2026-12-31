@@ -3,8 +3,10 @@ Profil des joueurs : cube (avatar), bannière, badges et statistiques.
 
 - Un cube = 9 couleurs (clés de COLORS), ligne par ligne. Tant que le joueur n'a rien choisi, on lui
   donne un damier de deux teintes proches, toujours le même (calculé depuis son ID WCA).
-- Devant un pseudo : deux badges au maximum (voir displayed_badges). La couronne de la semaine
-  prend la place du 2e, c'est le front qui s'en charge (components/profile/PlayerBadges.jsx).
+- Badges : le joueur en choisit trois au maximum, affichés sous son pseudo dans son profil
+  (displayed_badges). Le premier est aussi affiché devant son pseudo partout ailleurs (name_badges).
+  La couronne de la semaine prend sa place, c'est le front qui s'en charge
+  (components/profile/PlayerBadges.jsx).
 - Le dégradé en diagonale rouge -> bleu est réservé au créateur (is_royal).
 
 Mêmes couleurs, motifs et règle du dégradé côté front : frontend/src/utils/profile.js.
@@ -86,7 +88,7 @@ def banner_of(user):
 #####  BADGES  #################################################################
 ################################################################################
 
-MAX_DISPLAYED_BADGES = 2
+MAX_DISPLAYED_BADGES = 3
 
 
 def owned_badges(user):
@@ -104,7 +106,7 @@ def owned_badges(user):
 
 
 def displayed_badges(user):
-    """Badges devant le pseudo, dans l'ordre choisi (sans choix : les deux premiers gagnés)."""
+    """Badges affichés dans le profil, dans l'ordre choisi (sans choix : les trois premiers gagnés)."""
     owned = owned_badges(user)
     if user.shown_badges is None:
         return owned[:MAX_DISPLAYED_BADGES]
@@ -112,12 +114,17 @@ def displayed_badges(user):
     return [by_key[key] for key in user.shown_badges if key in by_key][:MAX_DISPLAYED_BADGES]
 
 
+def name_badges(user):
+    """Badge devant le pseudo : le premier des badges affichés (liste vide s'il n'y en a pas)."""
+    return displayed_badges(user)[:1]
+
+
 def player_card(user):
     """Ce qu'il faut pour afficher un joueur dans une liste."""
     return {
         "user_id": user.id,
         "pseudo": user.pseudo,
-        "badges": displayed_badges(user),
+        "badges": name_badges(user),
     }
 
 
@@ -212,6 +219,7 @@ def serialize_profile(user, viewer_id=None):
         **player_card(user),
         "avatar": cube_of(user),
         "banner": banner_of(user),
+        "shown_badges": displayed_badges(user),
         "owned_badges": owned_badges(user),
         "crowned": user.id in crowned_user_ids(paris_today()),
         "is_me": user.id == viewer_id,
@@ -270,7 +278,7 @@ def _clean(user, data):
             if not isinstance(shown, list) or any(not isinstance(k, str) or k not in owned for k in shown):
                 return None, "Badge invalide."
             if len(shown) > MAX_DISPLAYED_BADGES or len(set(shown)) != len(shown):
-                return None, "Deux badges au maximum."
+                return None, "Trois badges au maximum."
         fields["shown_badges"] = shown
     return fields, None
 

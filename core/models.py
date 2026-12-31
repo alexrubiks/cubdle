@@ -32,7 +32,7 @@ class User(models.Model):
     avatar = models.JSONField(null=True, blank=True)        # cube : 9 couleurs, ligne par ligne
     banner_color = models.CharField(max_length=20, blank=True, default="")
     banner_pattern = models.CharField(max_length=20, blank=True, default="")
-    shown_badges = models.JSONField(null=True, blank=True)  # clés des badges devant le pseudo (2 max)
+    shown_badges = models.JSONField(null=True, blank=True)  # clés des badges du profil (3 max), le 1er aussi devant le pseudo
 
     # Compatibilité avec request.user.is_authenticated (DRF / progress.py)
     is_authenticated = True
