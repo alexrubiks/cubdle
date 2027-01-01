@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 import re
 import requests
 from datetime import date, timedelta
+from core.comp_import import sync_comps
 from core.models import Competition, Event
 
 MONTHS_FR = {
@@ -22,6 +23,12 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        # Mode infini des compétitions des prochains jours (indépendant de la suite)
+        try:
+            sync_comps(log=self.stdout.write)
+        except Exception as e:
+            self.stdout.write(f"Compétitions à venir non mises à jour : {type(e).__name__} {e}")
+
         self.events = {e.slug: e for e in Event.objects.all()}
         # Une compétition n'est importée qu'une semaine après son début : ses données sont
         # alors définitives. Par défaut, on n'importe donc que les nouvelles.

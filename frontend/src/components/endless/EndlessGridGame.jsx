@@ -17,6 +17,8 @@ import { isLoggedIn, levelTitle, fetchEndlessState, startEndlessRun, guessEndles
  * la réponse trouvée devient la ligne de départ de la suivante. Règles : core/endless_grid.py.
  *
  * `config` : { game, columns, search, answerKey, login, labels, howTo } (cf. components/endless/configs.jsx).
+ * `comp` : mode infini d'une compétition (pages/Comp.jsx, nommée par `title`), { api: { load, start, guess }, onGuess, Lobby, Over }.
+ * Une seule partie, sans jetons ni record : ses propres écrans remplacent ceux du mode infini.
  */
 
 // Durées de l'enchaînement « réponse trouvée → niveau suivant » (ms)
@@ -38,7 +40,7 @@ const MIN_GRID_HEIGHT = 160;
 
 // ─── Page ───────────────────────────────────────────────────────────────────
 
-export default function EndlessGridGame({ config }) {
+export default function EndlessGridGame({ config, comp = null, title }) {
   const { game, labels } = config;
   const columns = config.columns(getParisToday());
   const logged = isLoggedIn();
@@ -113,12 +115,12 @@ export default function EndlessGridGame({ config }) {
 
   const loadState = useCallback(() => {
     if (!isLoggedIn()) return;
-    fetchEndlessState(game).then(({ ok, status, data }) => {
+    (comp ? comp.api.load() : fetchEndlessState(game)).then(({ ok, status, data }) => {
       if (status === 401) { setNeedLogin(true); return; }
       if (!ok) { setLoadError(data?.error ?? 'Impossible de charger le mode infini.'); return; }
       setState(data);
     });
-  }, [game]);
+  }, [game, comp]);
 
   useEffect(() => {
     loadState();
@@ -129,7 +131,7 @@ export default function EndlessGridGame({ config }) {
   const start = async () => {
     setBusy(true);
     setError(null);
-    const { ok, status, data } = await startEndlessRun(game);
+    const { ok, status, data } = await (comp ? comp.api.start(state) : startEndlessRun(game));
     setBusy(false);
     if (status === 401) { setNeedLogin(true); return; }
     if (!ok) {
@@ -156,14 +158,16 @@ export default function EndlessGridGame({ config }) {
   const guess = async (item) => {
     if (busy || levelUp) return;
     setBusy(true);
-    const { ok, status, data } = await guessEndless(game, { [config.answerKey]: item.id });
+    const { ok, status, data } = await (comp ? comp.api.guess(item) : guessEndless(game, { [config.answerKey]: item.id }));
     setBusy(false);
     if (status === 401) { setNeedLogin(true); return; }
     if (!ok) {
+      if (data?.closed) { setScreen('lobby'); loadState(); return; }  // fin de la journée de compétition
       setError(data?.error ?? 'Erreur pendant la proposition.');
       return;
     }
     setError(null);
+    comp?.onGuess?.(data);
 
     if (data.starter) {
       setRun(data.run);
@@ -246,6 +250,10 @@ export default function EndlessGridGame({ config }) {
     return null;
   };
 
+  // Partie finie à afficher. Compétition : aussi en revenant sur la page, puisqu'on ne rejoue pas
+  const ended = state?.run && (state.run.status !== 'active' || state.run.chain);
+  const shownRun = screen === 'over' ? run : comp && ended && screen === 'lobby' ? state.run : null;
+
   let body;
   if (needLogin) {
     body = (
@@ -255,17 +263,22 @@ export default function EndlessGridGame({ config }) {
     body = <p className="font-body text-sm font-bold text-white text-center">{loadError}</p>;
   } else if (!state) {
     body = <p className="font-body text-sm text-white/70 text-center">Chargement...</p>;
-  } else if (screen === 'over' && run) {
+  } else if (shownRun) {
     // « Afficher la partie » : le niveau perdu en haut, puis les niveaux précédents
     const gameRows = [
-      ...(run.last_level
-        ? pastLevelRows(run.last_level.rows, run.last_level.level, 'l', { dim: false, lost: true })
+      ...(shownRun.last_level
+        ? pastLevelRows(shownRun.last_level.rows, shownRun.last_level.level, 'l', { dim: false, lost: true })
         : []),
-      ...historyRows(run.history ?? [], { dim: false }),
+      ...historyRows(shownRun.history ?? [], { dim: false }),
     ];
-    body = (
+    const replay = gameRows.length > 0 && (
+      <div className="w-full max-w-[100vw] px-1">
+        <WordleGrid columns={columns} guesses={gameRows} rowKey={rowKey} />
+      </div>
+    );
+    body = comp ? <comp.Over state={state} run={shownRun}>{replay}</comp.Over> : (
       <GameOver
-        run={run}
+        run={shownRun}
         previousBest={previousBest}
         state={state}
         starting={busy}
@@ -275,11 +288,7 @@ export default function EndlessGridGame({ config }) {
         onRefill={loadState}
         labels={labels}
       >
-        {gameRows.length > 0 && (
-          <div className="w-full max-w-[100vw] px-1">
-            <WordleGrid columns={columns} guesses={gameRows} rowKey={rowKey} />
-          </div>
-        )}
+        {replay}
       </GameOver>
     );
   } else if (screen === 'play' && run) {
@@ -306,6 +315,7 @@ export default function EndlessGridGame({ config }) {
             <div className={`flex min-w-0 flex-col ${compact ? '' : 'md:items-center'}`}>
               <span className="font-title text-lg font-extrabold leading-tight max-[425px]:text-base">
                 {levelTitle(run.level, Boolean(levelUp))}
+                {comp && !levelUp && <span className="text-sm text-black/50"> / {state.total}</span>}
               </span>
               {!levelUp && run.hint && (
                 <span className="font-body text-xs text-black/60">
@@ -338,6 +348,8 @@ export default function EndlessGridGame({ config }) {
         </div>
       </div>
     );
+  } else if (comp) {
+    body = <comp.Lobby state={state} onPlay={state.played ? resume : start} onReload={loadState} />;
   } else {
     body = (
       <Lobby
@@ -355,14 +367,16 @@ export default function EndlessGridGame({ config }) {
 
   return (
     <div className="flex flex-col items-center px-5 pt-[clamp(8px,2vh,20px)] pb-8">
-      <div className={`w-full ${(screen === 'play' || screen === 'over') && !needLogin ? (screen === 'over' ? 'max-w-sm sm:max-w-2xl' : 'max-w-sm md:w-3/4 md:max-w-[90.625rem]') : 'max-w-md'} flex flex-col items-center ${compact ? 'gap-3' : 'gap-6'}`}>
-        <EndlessHeader titleRef={titleRef} compact={compact} />
-        {(needLogin || screen === 'lobby') && <GameTabs current={game} />}
+      <div className={`w-full ${(screen === 'play' || shownRun) && !needLogin ? (shownRun ? 'max-w-sm sm:max-w-2xl' : 'max-w-sm md:w-3/4 md:max-w-[90.625rem]') : 'max-w-md'} flex flex-col items-center ${compact ? 'gap-3' : 'gap-6'}`}>
+        <EndlessHeader titleRef={titleRef} compact={compact}>{comp ? title : undefined}</EndlessHeader>
+        {!comp && (needLogin || screen === 'lobby') && <GameTabs current={game} />}
         {body}
-        <ActionButtons
-          onLeaderboard={() => setShowLeaderboard(true)}
-          onHowToPlay={() => setShowHowToPlay(true)}
-        />
+        {!comp && (
+          <ActionButtons
+            onLeaderboard={() => setShowLeaderboard(true)}
+            onHowToPlay={() => setShowHowToPlay(true)}
+          />
+        )}
       </div>
 
       {screen === 'lobby' && <BadgeCatchUp badges={state?.badges_to_celebrate} />}

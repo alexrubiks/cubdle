@@ -29,6 +29,10 @@ def comp(wca_id, name="Open", start=OLD):
 class ImportCompsTests(TestCase):
     def setUp(self):
         Event.objects.get_or_create(slug="333", defaults={"name": "3x3x3"})
+        # Le mode infini des compétitions (test_comp_game.py) ne bloque jamais l'import, même en panne
+        sync = patch("core.management.commands.import_comps.sync_comps", side_effect=OSError("WCA en panne"))
+        self.sync = sync.start()
+        self.addCleanup(sync.stop)
 
     def run_import(self, *comps, refresh=False):
         args = ["--refresh"] if refresh else []
@@ -39,6 +43,7 @@ class ImportCompsTests(TestCase):
         self.run_import(comp("NewOpen2026"))
         c = Competition.objects.get(wca_id="NewOpen2026")
         self.assertEqual((c.participant_count, c.name, c.organizers), (-1, "Open", ["Orga"]))
+        self.sync.assert_called_once()
         self.assertEqual(list(c.events.values_list("slug", flat=True)), ["333"])
 
     def test_known_competition_is_left_alone(self):

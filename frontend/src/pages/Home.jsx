@@ -3,6 +3,7 @@ import ActionButtons from '../components/ui/ActionButtons';
 import LeaderboardModal from '../components/ui/LeaderboardModal';
 import HowToPlayModal from '../components/ui/HowToPlayModal';
 import NewYearModal from '../components/news/NewYearModal';
+import CompCards from '../components/comps/CompCards';
 import MenuButton from '../components/ui/MenuButton';
 import CubdleLogo from '../components/ui/CubdleLogo';
 import { Link } from 'react-router-dom';
@@ -96,6 +97,7 @@ export default function Home() {
 
         {/* MENU (data-nosnippet : Google prend la meta description, pas le texte des boutons) */}
         <div data-nosnippet className=" flex flex-col gap-[clamp(8px,1.5vh,12px)] items-center w-full">
+          <CompCards />
           {getMenuItems().map((item) => (
             <MenuButton
               key={item.to}

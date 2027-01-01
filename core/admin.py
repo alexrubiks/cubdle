@@ -7,6 +7,7 @@ from .models import (
     DailyChallenge,
     NationalRecord,
     EndlessPlayer, EndlessRun,
+    CompChallenge, CompRun,
     NotificationSettings,
 )
 
@@ -161,3 +162,15 @@ class NotificationSettingsAdmin(admin.ModelAdmin):
     list_display = ("user", "daily_enabled", "daily_time", "daily_sent_on", "streak_enabled", "streak_time", "streak_sent_on")
     search_fields = ("user__pseudo",)
     autocomplete_fields = ("user",)
+
+
+@admin.register(CompChallenge)
+class CompChallengeAdmin(admin.ModelAdmin):
+    list_display = ("name", "city", "starts_at", "ends_at", "synced_at")
+    search_fields = ("name", "city", "wca_id")
+
+
+@admin.register(CompRun)
+class CompRunAdmin(admin.ModelAdmin):
+    list_display = ("user", "challenge", "status", "found_count", "errors_total")
+    list_filter = ("status", "challenge")

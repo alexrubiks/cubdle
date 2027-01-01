@@ -45,6 +45,12 @@ export const API_URLS = {
   endlessBadgeSeen: `${API_BASE}endless/badge-seen/`,
   endlessLeaderboard: `${API_BASE}endless/leaderboard/`,
 
+  // Mode infini des compétitions (réservé à leurs inscrits)
+  comps: `${API_BASE}comps/`,
+  comp: (id) => `${API_BASE}comps/${id}/`,
+  compGuess: (id) => `${API_BASE}comps/${id}/guess/`,
+  compLeaderboard: (id) => `${API_BASE}comps/${id}/leaderboard/`,
+
   // Jeu en ligne (404 pour ceux qui n'y ont pas accès)
   onlineJoin: `${API_BASE}online/join/`,
   onlineLeave: `${API_BASE}online/leave/`,

@@ -1,5 +1,5 @@
 from django.urls import path
-from core import views, endless_views, admin_api, badges, notifications, online_views, profiles
+from core import views, endless_views, admin_api, badges, comp_game, notifications, online_views, profiles
 
 urlpatterns = [
     path("auth/me/", views.me),
@@ -51,6 +51,12 @@ urlpatterns = [
     path('endless/guess/', endless_views.endless_guess),
     path('endless/badge-seen/', endless_views.endless_badge_seen),
     path('endless/leaderboard/', endless_views.endless_leaderboard),
+
+    # Mode infini des compétitions (réservé à leurs inscrits)
+    path('comps/', comp_game.my_comps),
+    path('comps/<str:wca_id>/', comp_game.comp_state),
+    path('comps/<str:wca_id>/guess/', comp_game.comp_guess),
+    path('comps/<str:wca_id>/leaderboard/', comp_game.comp_leaderboard),
 
     # Jeu en ligne (404 hors admins et bêta-testeurs)
     path('online/status/', online_views.online_status),

@@ -30,6 +30,7 @@ import InfinitePodium from './pages/InfinitePodium';
 import InfiniteNR from './pages/InfiniteNR';
 import Online from './pages/Online';
 import OnlineRoom from './pages/OnlineRoom';
+import Comp from './pages/Comp';
 import News from './pages/News';
 import NewsButton from './components/news/NewsButton';
 import OnlineLogin from './components/online/OnlineLogin';
@@ -96,7 +97,7 @@ export default function App() {
       '/privacy': 'Politique de confidentialité · Cubdle',
       '/legal': 'Mentions légales · Cubdle',
     };
-    document.title = TITLES[path] ?? (path.startsWith('/archives/') ? 'Anciens défis · Cubdle' : path.startsWith('/online/') ? 'Jeu en ligne · Cubdle' : 'Cubdle');
+    document.title = TITLES[path] ?? (path.startsWith('/archives/') ? 'Anciens défis · Cubdle' : path.startsWith('/compet/') ? 'Ta compétition · Cubdle' : path.startsWith('/online/') ? 'Jeu en ligne · Cubdle' : 'Cubdle');
   }, [location.pathname]);
 
   useEffect(() => {
@@ -214,6 +215,7 @@ export default function App() {
           <Route path="/online" element={onlineRoute(<Online />)} />
           <Route path="/online/:mode" element={onlineRoute(<Online />)} />
           <Route path="/online/salon/:code" element={onlineRoute(<OnlineRoom key={location.pathname} />)} />
+          <Route path="/compet/:id" element={<Comp key={location.pathname} />} />
           <Route path="/archives/:date/:game" element={<ArchiveGame />} />
           <Route
             path="/nr"

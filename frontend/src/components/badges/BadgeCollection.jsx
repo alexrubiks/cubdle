@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BadgeIcon } from '../profile/PlayerBadges';
 import { BADGE_404, BADGE_GROUPS, badgeExplanation, badgeImage, badgeName, isOver } from '../../utils/badges';
+import { compBadgeText, compPath } from '../../utils/comps';
 import { labelOf } from '../../utils/profile';
 
 /** Une rubrique : ses badges, et l'explication de celui qu'on touche juste dessous. */
@@ -24,7 +25,7 @@ function Group({ title, items, openKey, onToggle }) {
         ))}
       </div>
       <p role="status" className={open ? 'mt-1.5 text-center font-body text-sm leading-snug' : ''}>
-        {open && <>{open.explanation[0] && <b>{open.explanation[0]} : </b>}{open.explanation[1]}</>}
+        {open && <>{open.explanation[0] && <b>{open.explanation[0]} : </b>}{open.explanation[1]}{open.link}</>}
       </p>
     </div>
   );
@@ -50,17 +51,26 @@ export default function BadgeCollection({ profile }) {
         explanation: badgeExplanation(key, tiers[key], profile),
       }));
     // Créateur, soutien et modes infinis : dans la première rubrique
-    const others = i > 0 ? [] : profile.owned_badges.filter((b) => b.type !== 'collection').map((b) => ({
+    const others = i > 0 ? [] : profile.owned_badges.filter((b) => !['collection', 'comp'].includes(b.type)).map((b) => ({
       key: b.key, name: labelOf(b), icon: <BadgeIcon badge={b} className={ICON} />, explanation: [null, labelOf(b)],
     }));
     return { title: group.title, items: [...others, ...collection] };
-  }).filter((group) => group.items.length > 0);
+  });
+  // Compétitions : seulement celles qu'on a (les autres ne sont proposées qu'à leurs inscrits)
+  groups.push({
+    title: 'Compétitions',
+    items: profile.owned_badges.filter((b) => b.type === 'comp').map((b) => ({
+      key: b.key, name: labelOf(b), icon: <BadgeIcon badge={b} className={ICON} />, explanation: [b.name, compBadgeText(b)],
+      link: profile.is_me && <><br /><a href={compPath(b.key.slice('comp:'.length))} className="font-bold underline underline-offset-2">Voir le classement</a></>,
+    })),
+  });
 
-  if (groups.length === 0) return <p className="font-body text-sm text-black/60">Pas encore de badge.</p>;
+  const shown = groups.filter((group) => group.items.length > 0);
+  if (shown.length === 0) return <p className="font-body text-sm text-black/60">Pas encore de badge.</p>;
   return (
     <>
       <p className="mb-3 font-body text-sm text-black/60">Touche un badge pour savoir {profile.is_me ? 'comment l\'obtenir' : 'd\'où il vient'}.</p>
-      {groups.map((group) => (
+      {shown.map((group) => (
         <Group key={group.title} {...group} openKey={openKey} onToggle={(key) => setOpenKey(key === openKey ? null : key)} />
       ))}
     </>

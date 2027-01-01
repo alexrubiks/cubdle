@@ -490,7 +490,7 @@ def cubeur_comparison(guessed, target):
         "gold_count": _compare_numeric(guessed.gold_count, target.gold_count),
         "silver_count": _compare_numeric(guessed.silver_count, target.silver_count),
         "bronze_count": _compare_numeric(guessed.bronze_count, target.bronze_count),
-        "rankings": _compare_rankings(guessed, target),
+        "rankings": compare_ranks(_ranks_of(guessed), _ranks_of(target)),
     }
 
 
@@ -538,15 +538,17 @@ ALL_RANKINGS = [
     ('333mbf', 'single'),
 ]
 
-def _compare_rankings(guessed, target):
-    guessed_rankings = {
+def _ranks_of(cubeur):
+    """{(épreuve, single ou average): rang national}. Inscrits d'une compétition : déjà calculés (core/comp_import.py)."""
+    if not isinstance(cubeur, Cubeur):
+        return cubeur.ranks
+    return {
         (r.event.slug, r.result_type): r.national_rank
-        for r in CubeurRanking.objects.filter(cubeur=guessed).select_related('event')
+        for r in CubeurRanking.objects.filter(cubeur=cubeur).select_related('event')
     }
-    target_rankings = {
-        (r.event.slug, r.result_type): r.national_rank
-        for r in CubeurRanking.objects.filter(cubeur=target).select_related('event')
-    }
+
+
+def compare_ranks(guessed_rankings, target_rankings):
     result = {}
 
     for event_slug, result_type in ALL_RANKINGS:

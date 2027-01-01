@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Crown, Heart } from 'lucide-react';
+import CompBadge from '../comps/CompBadge';
 import LaurelBadge from './LaurelBadge';
 import { badgeImage } from '../../utils/badges';
 import { ROYAL_CUBE, colorOf, labelOf } from '../../utils/profile';
@@ -24,6 +25,7 @@ export function BadgeIcon({ badge, className = LIST_SIZE }) {
   if (badge.type === 'endless') {
     return <LaurelBadge game={badge.game} tier={badge.tier} className={className} />;
   }
+  if (badge.type === 'comp') return <CompBadge badge={badge} className={className} />;
   if (badge.type === 'collection') {
     return <img src={badgeImage(badge.key, badge.tier)} alt="" className={`shrink-0 ${className}`} />;
   }

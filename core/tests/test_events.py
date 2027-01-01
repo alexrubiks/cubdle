@@ -133,6 +133,7 @@ class DatabaseTests(TestCase):
         response = MagicMock(status_code=200)
         response.json.return_value = {"items": [comp]}
         with patch("core.management.commands.import_comps.requests.get", return_value=response), \
+             patch("core.management.commands.import_comps.sync_comps"), \
              patch("core.management.commands.import_comps.date", wraps=date) as fake_date:
             fake_date.today.return_value = date(2027, 1, 9)
             call_command("import_comps", stdout=StringIO())

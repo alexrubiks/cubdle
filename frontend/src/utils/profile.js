@@ -1,5 +1,6 @@
 import { API_URLS } from '../utils';
 import { badgeName, collectionLabel } from './badges';
+import { compBadgeText } from './comps';
 import { badgeLabel, endlessGame } from './endless';
 
 /*
@@ -44,6 +45,7 @@ export const MAX_DISPLAYED_BADGES = 3;
 export function shortLabelOf(badge) {
   if (badge.type === 'creator') return 'Créateur';
   if (badge.type === 'supporter') return 'Soutien';
+  if (badge.type === 'comp') return badge.city;
   if (badge.type === 'collection') return badgeName(badge.key);
   return endlessGame(badge.game).label;
 }
@@ -53,6 +55,7 @@ export function labelOf(badge) {
   if (badge.type === 'crown') return 'Gagnant de la semaine dernière';
   if (badge.type === 'creator') return 'Créateur de Cubdle';
   if (badge.type === 'supporter') return 'A soutenu Cubdle';
+  if (badge.type === 'comp') return `${badge.name} : ${compBadgeText(badge)}`;
   if (badge.type === 'collection') return collectionLabel(badge);
   return badgeLabel(badge.game, badge.tier);
 }

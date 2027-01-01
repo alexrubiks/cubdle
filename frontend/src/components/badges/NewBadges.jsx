@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { BadgeIcon } from '../profile/PlayerBadges';
+import { compBadgeText } from '../../utils/comps';
 import Celebration from '../ui/Celebration';
 import { BADGE_404, badgeImage, badgeName, badgeText, claim404, forget404, markBadgeSeen, onNewBadges } from '../../utils/badges';
 
@@ -34,14 +36,26 @@ export default function NewBadges({ user }) {
   const next = [...(user?.new_badges ?? []), ...won].find((badge) => !closed.includes(id(badge)));
   if (!next) return null;
 
+  const close = () => { markBadgeSeen(next); setClosed((c) => [...c, id(next)]); };
+  const content = (name, text) => (
+    <><b className="font-title text-lg font-extrabold">{name}</b><br /><span className="inline-block first-letter:uppercase">{text}</span></>
+  );
+  if (next.type === 'comp') {
+    return (
+      <Celebration key={id(next)} tier={next.tier === 2 ? 'gold' : 'silver'} title="Badge gagné !" text={content(next.name, compBadgeText(next))} onClose={close}>
+        <BadgeIcon badge={next} className="h-full w-full" />
+      </Celebration>
+    );
+  }
+
   const tiered = next.key === 'streak' || next.key === 'perfects';
   return (
     <Celebration
       key={id(next)}
       tier={tiered ? TIER_STYLES[next.tier - 1] : 'gold'}
       title="Badge gagné !"
-      text={<><b className="font-title text-lg font-extrabold">{badgeName(next.key)}</b><br /><span className="inline-block first-letter:uppercase">{badgeText(next.key, next.tier)}</span></>}
-      onClose={() => { markBadgeSeen(next); setClosed((c) => [...c, id(next)]); }}
+      text={content(badgeName(next.key), badgeText(next.key, next.tier))}
+      onClose={close}
     >
       <img src={badgeImage(next.key, next.tier)} alt="" className="h-full w-full" />
     </Celebration>

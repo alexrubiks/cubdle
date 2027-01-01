@@ -16,16 +16,20 @@ const CARD = 'w-full rounded-2xl border-4 border-black bg-[#FDFBD4] p-5 max-[425
 const BIG_BUTTON = 'flex items-center justify-center gap-2 rounded-xl border-4 border-black px-5 py-3 font-title font-extrabold text-base max-[425px]:text-sm transition-transform hover:scale-105 active:scale-95 disabled:opacity-50 disabled:hover:scale-100';
 
 
-/** Logo + « Mode infini ». */
-export function EndlessHeader({ titleRef, compact = false }) {
+/** Logo + « Mode infini », ou `children` à la place. */
+export function EndlessHeader({ titleRef, compact = false, children }) {
   return (
     <div className="flex flex-col items-center">
       <Link to="/" className="flex items-center justify-center py-2 pt-6 md:pt-8 transition-transform hover:scale-105 active:scale-95">
         <CubdleLogo className="text-[4em] max-[360px]:text-[3.3em] md:text-[6em]" />
       </Link>
-      <span ref={titleRef} className={`${compact ? 'mt-1' : 'mt-4'} flex items-center gap-2 font-body text-2xl max-[360px]:text-xl text-white/80`}>
-        <InfinityIcon size={28} strokeWidth={3} className="text-cubdle-red" />
-        Mode infini
+      <span ref={titleRef} className={`${compact ? 'mt-1' : 'mt-4'} flex items-center gap-2 text-center font-body text-2xl max-[360px]:text-xl text-white/80`}>
+        {children ?? (
+          <>
+            <InfinityIcon size={28} strokeWidth={3} className="text-cubdle-red" />
+            Mode infini
+          </>
+        )}
       </span>
     </div>
   );
@@ -87,7 +91,8 @@ const withoutErased = (text, erased) => (
  * `idle` : texte affiché quand il n'y a rien à chercher pour l'instant. Rien ne s'écrit, mais le champ
  * reste sélectionné (et le clavier ouvert) pour la suite.
  * `resetKey` : le champ se vide quand cette valeur change ; `children` : posé par-dessus le champ.
- * `source` : { url(query, exclude), id(item), name(item), placeholder } selon le jeu.
+ * `source` : { url(query, exclude), id(item), name(item), placeholder } selon le jeu. Avec `find(query, exclude)`
+ * à la place de `url`, la recherche se fait dans le navigateur. `extra(item)` : affiché à droite du nom.
  */
 export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, onFocus, resetKey, children }) {
   const [query, setQuery] = useState('');
@@ -114,8 +119,10 @@ export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, 
   useEffect(() => {
     if (query.length < 2) return undefined;
     const controller = new AbortController();
-    fetch(source.url(encodeURIComponent(query), exclude), { signal: controller.signal })
-      .then((r) => r.json())
+    const search = source.find
+      ? Promise.resolve(source.find(query, exclude.split(',')))
+      : fetch(source.url(encodeURIComponent(query), exclude), { signal: controller.signal }).then((r) => r.json());
+    search
       .then((data) => {
         if (controller.signal.aborted) return;
         setResults(data);
@@ -200,6 +207,7 @@ export function EndlessSearch({ source, excludeIds, blocked, idle = '', onPick, 
               <span className="font-body text-sm font-medium flex-1 text-black">{source.name(c)}</span>
               {/* WCA ID : seulement pour distinguer des homonymes */}
               {isHomonym(visible, c, source.name) && <span className="font-body text-xs text-black/40">{c.wca_id}</span>}
+              {source.extra?.(c)}
             </li>
           ))}
         </ul>

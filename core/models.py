@@ -368,6 +368,61 @@ class EndlessRun(BaseRun):
         return f"{self.user} — {self.found_count} trouvé(s) ({self.status})"
 
 
+################################################################################
+#####  MODE INFINI DES COMPÉTITIONS  ###########################################
+################################################################################
+
+class CompChallenge(models.Model):
+    """
+    Mode infini d'une compétition, pour ses inscrits et pendant ses horaires (cf. core/comp_game.py).
+    Rempli tout seul par core/comp_import.py. Les inscrits restent ici : aucun autre jeu ne les voit.
+    """
+    wca_id = models.CharField(max_length=100, unique=True)
+    name = models.CharField(max_length=200)
+    city = models.CharField(max_length=100)
+    timezone = models.CharField(max_length=50, default="Europe/Paris")
+    # Horaires, un par jour : [[début, fin], …] (ISO 8601). Entre deux jours, le jeu est en pause.
+    windows = models.JSONField(default=list)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    # Inscrits du plus connu au moins connu (format : core/comp_import.py), figés à l'ouverture
+    roster = models.JSONField(default=list)
+    synced_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["starts_at", "name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def year(self):
+        return self.starts_at.year
+
+
+class CompRun(models.Model):
+    """La partie d'un inscrit : une seule par compétition, créée à sa première proposition."""
+    game = "cubeur"  # mêmes règles que le mode infini Cubeur (core.endless.RULES)
+
+    challenge = models.ForeignKey(CompChallenge, on_delete=models.CASCADE, related_name="runs")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="comp_runs")
+    status = models.CharField(max_length=10, choices=BaseRun.STATUS_CHOICES, default=BaseRun.STATUS_ACTIVE)
+    lives = models.PositiveSmallIntegerField()
+    found_count = models.PositiveIntegerField(default=0)
+    errors_total = models.PositiveIntegerField(default=0)
+    level_reached_at = models.DateTimeField(null=True, blank=True)
+    guesses = models.JSONField(default=list)  # IDs WCA des mauvaises propositions du niveau
+    history = models.JSONField(default=list)  # niveaux terminés, comme BaseRun.history
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["challenge", "user"], name="unique_comp_run")]
+
+    def __str__(self):
+        return f"{self.user} à {self.challenge} : {self.found_count} trouvé(s)"
+
+
 class PushSubscription(models.Model):
     """Un appareil (navigateur) abonné aux notifications d'un joueur."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="push_subscriptions")

@@ -6,6 +6,8 @@ Les badges du mode infini ont leurs propres règles (core/endless.py).
   Vide (None) tant que rien n'a été calculé : le 1er calcul donne d'un coup les badges déjà
   mérités, sans animation (voir refresh).
 - Tout se déduit des Score, sauf « 404 », donné par la page 404.
+- Badges de compétition (« comp:<ID WCA> ») : 1 dès qu'on a joué, 2 (doré) si on a trouvé tous les
+  inscrits. Donnés par core/comp_game.py avec grant().
 - Seules les parties jouées à temps comptent (is_late=False), comme pour la série.
 
 Mêmes clés, noms et explications côté front : frontend/src/utils/badges.js.
@@ -13,6 +15,7 @@ Mêmes clés, noms et explications côté front : frontend/src/utils/badges.js.
 from collections import defaultdict
 from datetime import date, time, timedelta
 
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.decorators import api_view
@@ -21,7 +24,7 @@ from rest_framework.response import Response
 from core.admin_api import is_perfect
 from core.dates import ARCHIVE_START, LAUNCH_DATE
 from core.leaderboards import required_games, streak_for_user
-from core.models import DailyChallenge, Score, User
+from core.models import CompChallenge, DailyChallenge, Score, User
 
 ################################################################################
 #####  CATALOGUE  ##############################################################
@@ -61,6 +64,9 @@ SPECIAL_DAYS = {
 
 # Ordre d'affichage
 KEYS = ("streak", "perfects", *FEATS, *MONTHS, *SPECIAL_DAYS)
+
+COMP_PREFIX = "comp:"
+COMP_PLAYED, COMP_GOLD = 1, 2
 
 
 ################################################################################
@@ -156,25 +162,57 @@ def refresh(user, extra=()):
     user.badges, user.seen_badges = locked.badges, locked.seen_badges
 
 
+def grant(user, key, tier):
+    """Donne un badge qui ne se déduit pas des scores. Jamais de retrait."""
+    ensure_computed(user)
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        if tier > locked.badges.get(key, 0):
+            locked.badges = {**locked.badges, key: tier}
+            locked.save(update_fields=["badges"])
+    user.badges, user.seen_badges = locked.badges, locked.seen_badges
+
+
 def ensure_computed(user):
     """1er calcul, si ce joueur n'a encore jamais eu ses badges."""
     if user.badges is None:
         refresh(user)
 
 
+def _comp_infos(wca_id):
+    """Ce qu'il faut pour dessiner le badge d'une compétition (None si elle a été supprimée)."""
+    key = f"badges:comp:{wca_id}"
+    infos = cache.get(key)
+    if infos is None:
+        comp = CompChallenge.objects.filter(wca_id=wca_id).defer("roster").first()
+        if comp is None:
+            return None
+        infos = {"name": comp.name, "city": comp.city, "year": comp.year}
+        cache.set(key, infos, 60 * 60)
+    return infos
+
+
+def _comp_badge(key, tier):
+    infos = _comp_infos(key.removeprefix(COMP_PREFIX))
+    return infos and {"key": key, "type": "comp", "tier": tier, **infos}
+
+
+def _comp_badges(badges):
+    """Badges de compétition parmi `badges` ({clé: palier}), le dernier gagné en premier."""
+    found = [_comp_badge(key, tier) for key, tier in reversed(badges.items()) if key.startswith(COMP_PREFIX)]
+    return [badge for badge in found if badge]
+
+
 def new_badges(user):
     """Badges dont le joueur n'a pas encore vu l'animation : [{key, tier}]."""
-    owned = user.badges or {}
-    return [
-        {"key": key, "tier": owned[key]} for key in KEYS
-        if owned.get(key, 0) > user.seen_badges.get(key, 0)
-    ]
+    missed = {key: tier for key, tier in (user.badges or {}).items() if tier > user.seen_badges.get(key, 0)}
+    return [{"key": key, "tier": missed[key]} for key in KEYS if key in missed] + _comp_badges(missed)
 
 
 def owned_collection(user):
     """Badges gagnés, au format des listes de badges (voir profiles.owned_badges)."""
     owned = user.badges or {}
-    return [{"key": key, "type": "collection", "tier": owned[key]} for key in KEYS if key in owned]
+    return [{"key": key, "type": "collection", "tier": owned[key]} for key in KEYS if key in owned] + _comp_badges(owned)
 
 
 ################################################################################
